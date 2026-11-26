@@ -1285,6 +1285,38 @@ async function handleInvoicePaid(stripeInvoice: Stripe.Invoice) {
     })
     .eq("id", row.id);
 
+  // Hoisted for use by both invoice-type branches AND the manual-
+  // invoice booking alert below. The alert fires whenever a paid
+  // manual invoice contains test lines so FloLabs + the admins know
+  // to schedule collection — manual invoices skip the checkout flow
+  // that normally triggers the FloLabs requisition.
+  const { data: lineRowsRaw } = await supabase
+    .from("invoice_line_items")
+    .select(
+      "line_type, test_id, supplement_id, description, quantity, unit_price_cad, line_total_cad, sort_order",
+    )
+    .eq("invoice_id", row.id)
+    .order("sort_order", { ascending: true });
+  type ILine = {
+    line_type:
+      | "test"
+      | "supplement"
+      | "service"
+      | "custom"
+      | "shipping"
+      | "discount";
+    test_id: string | null;
+    supplement_id: string | null;
+    description: string;
+    quantity: number;
+    unit_price_cad: number;
+    line_total_cad: number;
+    sort_order: number;
+  };
+  const lineRows = (lineRowsRaw as ILine[] | null) ?? [];
+
+  let createdProductsOrderId: string | null = null;
+
   if (row.invoice_type === "order_amendment" && row.order_id) {
     // Flip all unpaid lines on the parent order. See phase-3 note above.
     await supabase
@@ -1297,32 +1329,8 @@ async function handleInvoicePaid(stripeInvoice: Stripe.Invoice) {
   if (row.invoice_type === "products") {
     // Create a lightweight 'products' order so this purchase shows up
     // in the customer's portal Orders list. No collection_address, no
-    // appointment, no FloLabs — just a record.
-    const { data: lineRowsRaw } = await supabase
-      .from("invoice_line_items")
-      .select(
-        "line_type, test_id, supplement_id, description, quantity, unit_price_cad, line_total_cad, sort_order",
-      )
-      .eq("invoice_id", row.id)
-      .order("sort_order", { ascending: true });
-    type ILine = {
-      line_type:
-        | "test"
-        | "supplement"
-        | "service"
-        | "custom"
-        | "shipping"
-        | "discount";
-      test_id: string | null;
-      supplement_id: string | null;
-      description: string;
-      quantity: number;
-      unit_price_cad: number;
-      line_total_cad: number;
-      sort_order: number;
-    };
-    const lineRows = (lineRowsRaw as ILine[] | null) ?? [];
-
+    // appointment — the manual-invoice booking alert below handles
+    // the FloLabs heads-up when test lines are present.
     const { data: orderInsertRaw, error: orderInsErr } = await supabase
       .from("orders")
       .insert({
@@ -1349,6 +1357,7 @@ async function handleInvoicePaid(stripeInvoice: Stripe.Invoice) {
       return;
     }
     const newOrderId = (orderInsertRaw as { id: string }).id;
+    createdProductsOrderId = newOrderId;
 
     // Mirror the invoice lines onto order_lines so the portal renders
     // the same items. Each is paid by definition.
@@ -1428,6 +1437,41 @@ async function handleInvoicePaid(stripeInvoice: Stripe.Invoice) {
       .from("invoices")
       .update({ order_id: newOrderId })
       .eq("id", row.id);
+  }
+
+  // Manual-invoice booking alert — fires when a paid invoice contains
+  // at least one test line. Manual invoices bypass the checkout flow
+  // that normally triggers the FloLabs requisition, so without this
+  // alert a paid test on a manual invoice would silently sit unbooked.
+  // Non-blocking: a mail failure must not fail the webhook.
+  const testLines = lineRows.filter(
+    (l) => l.line_type === "test" && !!l.test_id,
+  );
+  if (testLines.length > 0) {
+    try {
+      const { sendManualInvoiceBookingAlert } = await import(
+        "@/lib/emails/manualInvoiceBookingAlert"
+      );
+      await sendManualInvoiceBookingAlert(supabase, {
+        invoice_id: row.id,
+        invoice_number: row.invoice_number,
+        invoice_type: row.invoice_type,
+        account_id: row.account_id,
+        profile_id: row.profile_id,
+        parent_order_id: row.order_id,
+        created_order_id: createdProductsOrderId,
+        total_cad: row.total_cad,
+        test_lines: testLines.map((l) => ({
+          test_id: l.test_id,
+          quantity: l.quantity,
+        })),
+      });
+    } catch (err) {
+      console.error(
+        `[stripe-webhook] manual-invoice booking alert failed for ${row.invoice_number}:`,
+        err,
+      );
+    }
   }
 
   // Audit log.
