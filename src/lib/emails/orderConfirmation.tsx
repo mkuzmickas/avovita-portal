@@ -312,11 +312,17 @@ export function renderOrderConfirmationEmail(
               <h3 style="margin: 0 0 10px 0; font-size: 18px; font-family: Georgia, 'Cormorant Garamond', serif; color: #111827;">
                 Your home collection visit
               </h3>
-              <p style="margin: 0 0 8px 0; font-size: 14px; color: #4b5563; line-height: 1.5;">
-                A certified phlebotomist will visit your home to collect specimens. The draw typically takes 10–20 minutes.
+              <p style="margin: 0 0 10px 0; font-size: 14px; color: #4b5563; line-height: 1.55;">
+                Your tests have been <strong style="color: #111827;">purchased</strong>. A certified phlebotomist comes to your home to collect the specimen — the draw typically takes 10–20 minutes.
               </p>
-              <a href="${floLabsUrl}" target="_blank" style="display: inline-block; background: #c4973a; color: #0a1a0d; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 700; font-size: 14px; margin: 8px 0 16px 0;">
-                Schedule Your Collection Appointment
+              <p style="margin: 0 0 10px 0; font-size: 14px; color: #4b5563; line-height: 1.55;">
+                <strong style="color: #111827;">Already booked during checkout?</strong> If you completed the FloLabs scheduling step and received a separate confirmation email from FloLabs, your appointment is confirmed — nothing more to do.
+              </p>
+              <p style="margin: 0 0 12px 0; font-size: 14px; color: #4b5563; line-height: 1.55;">
+                <strong style="color: #111827;">Missed that step?</strong> No problem — use the button below to pick a time now.
+              </p>
+              <a href="${floLabsUrl}" target="_blank" style="display: inline-block; background: #c4973a; color: #0a1a0d; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: 700; font-size: 14px; margin: 0 0 16px 0;">
+                Book Your Collection Appointment
               </a>
             </td>
           </tr>`
