@@ -40,6 +40,10 @@ interface TestsManagerProps {
 type EditableFields = {
   name: string;
   description: string;
+  /** One-line "what it measures + who commonly orders it" blurb
+   *  rendered in panel detail rows on /tests. See the Dec 2026
+   *  panel-page refinements spec. */
+  panel_component_blurb: string;
   category: string;
   price_cad: string;
   cost_cad: string;
@@ -65,6 +69,7 @@ type EditableFields = {
 const EMPTY_FORM: EditableFields = {
   name: "",
   description: "",
+  panel_component_blurb: "",
   category: "",
   price_cad: "",
   cost_cad: "",
@@ -163,6 +168,7 @@ export function TestsManager({ initialTests, labs }: TestsManagerProps) {
     const payload = {
       name: fields.name,
       description: fields.description || null,
+      panel_component_blurb: fields.panel_component_blurb.trim() || null,
       category: fields.category || null,
       price_cad: fields.price_cad ? parseFloat(fields.price_cad) : null,
       cost_cad: fields.cost_cad ? parseFloat(fields.cost_cad) : null,
@@ -258,6 +264,7 @@ export function TestsManager({ initialTests, labs }: TestsManagerProps) {
       name: fields.name,
       slug,
       description: fields.description || null,
+      panel_component_blurb: fields.panel_component_blurb.trim() || null,
       category: fields.category || null,
       price_cad: fields.price_cad ? parseFloat(fields.price_cad) : null,
       cost_cad: fields.cost_cad ? parseFloat(fields.cost_cad) : null,
@@ -570,6 +577,7 @@ function TestRow({
   const initialFields: EditableFields = {
     name: test.name,
     description: test.description ?? "",
+    panel_component_blurb: test.panel_component_blurb ?? "",
     category: test.category ?? "",
     price_cad: test.price_cad != null ? String(test.price_cad) : "",
     cost_cad: test.cost_cad != null ? String(test.cost_cad) : "",
@@ -1310,6 +1318,20 @@ function InlineTestForm({
           onChange={(e) => update("description", e.target.value)}
           className="mf-input"
           rows={3}
+        />
+      </Field>
+
+      <Field
+        label="Panel Component Blurb"
+        helper="One-line description shown inside panel detail rows on /tests (e.g. Fatigue Bundle, Men's Hormone). Says WHAT it measures AND WHO commonly orders it. Descriptive, never diagnostic ('Common for anyone tracking X' — not 'if you have X'). 120-char cap, no trailing ellipsis. Leave blank to render no blurb row."
+      >
+        <input
+          type="text"
+          value={fields.panel_component_blurb}
+          onChange={(e) => update("panel_component_blurb", e.target.value)}
+          className="mf-input"
+          maxLength={120}
+          placeholder="e.g. Your morning stress hormone. Common for fatigue, poor sleep, stubborn weight."
         />
       </Field>
 

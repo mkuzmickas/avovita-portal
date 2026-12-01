@@ -103,6 +103,10 @@ export interface Test {
   name: string;
   slug: string;
   description: string | null;
+  /** Short one-line blurb rendered in PanelBreakdown component rows
+   *  on /tests. Admin-maintained via the Tests Manager form. Null
+   *  renders nothing; never falls back to `description`. */
+  panel_component_blurb: string | null;
   category: string | null;
   price_cad: number | null;
   /** Wholesale cost — what AvoVita pays the lab. Used for gross-profit

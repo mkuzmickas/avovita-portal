@@ -294,6 +294,14 @@ export function PanelBreakdown({
                       </button>
                     )}
                   </div>
+                  {r.test?.panel_component_blurb && (
+                    <p
+                      className="text-xs leading-snug mt-1"
+                      style={{ color: "rgba(9, 40, 25, 0.75)" }}
+                    >
+                      {r.test.panel_component_blurb}
+                    </p>
+                  )}
                   {isNested && showingNested && (
                     <ul
                       className="mt-2 pl-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px]"

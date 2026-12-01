@@ -7,6 +7,11 @@ export type CatalogueTest = {
   name: string;
   slug: string;
   description: string | null;
+  /** Short one-liner rendered in PanelBreakdown component rows. Says
+   *  what the test measures AND who commonly orders it (per the Dec
+   *  2026 panel-page refinements spec). Null → no blurb row renders;
+   *  never falls back to the generic `description` field. */
+  panel_component_blurb: string | null;
   category: string | null;
   price_cad: number | null;
   turnaround_display: string | null;
