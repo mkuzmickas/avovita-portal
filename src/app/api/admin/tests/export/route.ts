@@ -46,7 +46,8 @@ export async function GET(_request: NextRequest) {
       `
       sku, name, category, active,
       cost_cad, price_cad,
-      ship_temp, collection_method,
+      ship_temp, stability_days, stability_days_frozen,
+      collection_method,
       turnaround_display, specimen_type, mayo_test_id,
       lab:labs(name)
     `,
@@ -70,6 +71,8 @@ export async function GET(_request: NextRequest) {
     cost_cad: number | null;
     price_cad: number | null;
     ship_temp: ShipTemp | null;
+    stability_days: number | null;
+    stability_days_frozen: number | null;
     collection_method: string | null;
     turnaround_display: string | null;
     specimen_type: string | null;
@@ -89,6 +92,8 @@ export async function GET(_request: NextRequest) {
     "Gross profit CAD",
     "Margin %",
     "Ship Temp",
+    "Stability Days (at ship temp)",
+    "Stability Days (frozen)",
     "Collection Method",
     "Turnaround",
     "Specimen",
@@ -119,6 +124,8 @@ export async function GET(_request: NextRequest) {
       gross.toFixed(2),
       margin.toFixed(1),
       shipTemp,
+      t.stability_days != null ? String(t.stability_days) : "",
+      t.stability_days_frozen != null ? String(t.stability_days_frozen) : "",
       collectionMethod,
       t.turnaround_display ?? "",
       t.specimen_type ?? "",
