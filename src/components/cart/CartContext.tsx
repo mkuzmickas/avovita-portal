@@ -112,6 +112,17 @@ const SCHEDULE_ACK_TESTS: ScheduleAckEntry[] = [
     bullets: TUESDAY_MAYO_BULLETS,
   },
   {
+    // The panel contains CBC and (via nested Basic Metabolic Panel)
+    // Potassium — both require Tuesday morning collection so Mayo
+    // can ship same-day. Panel SKU gets its own ack entry since the
+    // cart carries the panel as one line, not its components.
+    sku: "GENERAL_HEALTH_ESSENTIAL",
+    display: "General Health – Essential Panel (GENERAL_HEALTH_ESSENTIAL)",
+    headline: "Important — Tuesday-Only Collection Notice",
+    intro: TUESDAY_MAYO_INTRO,
+    bullets: TUESDAY_MAYO_BULLETS,
+  },
+  {
     sku: "HL58R",
     display: "HLA-B*5801 Genotype, Allopurinol Hypersensitivity (HL58R)",
     headline: "Important — Monday or Tuesday Collection Notice",

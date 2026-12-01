@@ -9,6 +9,10 @@ import type { CatalogueTest } from "@/components/catalogue/types";
  * To change what's in the carousel, edit this array. No admin UI.
  */
 export const PANEL_SKUS = [
+  // General Health — Essential leads the carousel as the entry-level
+  // panel most new visitors will reach for. Mike set search_priority
+  // 100 on the row for the same reason.
+  "GENERAL_HEALTH_ESSENTIAL",
   "BASIC_METABOLIC_PANEL",
   "COMPREHENSIVE_METABOLIC_PANEL",
   "WOMENS_HORMONE_PANEL",
