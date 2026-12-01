@@ -3,6 +3,17 @@ import { getPanelSavings } from "@/lib/catalogue/panelSavings";
 import type { CatalogueTest } from "./types";
 
 /**
+ * Listing-surface savings threshold. Mike (Dec 2026 follow-up): the
+ * "show the badge anyway for consistency" default was overridden
+ * because a weak saving displayed loudly invites the comparison to
+ * be checked. Fatigue Bundle at ~13% is the current only panel
+ * below the line. The PanelBreakdown detail view still shows the
+ * real savings numbers — this threshold only gates the listing
+ * badge + bought-separately qualifier.
+ */
+const MIN_LISTING_SAVINGS_PCT = 20;
+
+/**
  * Catalogue-listing badge + "bought separately" line for panels.
  *
  * Per the Dec 2026 "show panel savings in the catalogue listing"
@@ -31,6 +42,7 @@ interface Props {
 export function PanelSavingsBadge({ test, componentsBySku }: Props) {
   const info = getPanelSavings(test, componentsBySku);
   if (!info || info.savings <= 0) return null;
+  if (info.savingsPct < MIN_LISTING_SAVINGS_PCT) return null;
   const pct = Math.round(info.savingsPct);
   return (
     <span
@@ -50,6 +62,11 @@ export function PanelSavingsBadge({ test, componentsBySku }: Props) {
 export function PanelBoughtSeparately({ test, componentsBySku, variant = "normal" }: Props) {
   const info = getPanelSavings(test, componentsBySku);
   if (!info || info.savings <= 0) return null;
+  // Gate the listing qualifier on the same threshold as the badge
+  // so sub-20% panels (e.g. Fatigue Bundle at ~13%) don't surface a
+  // lonely "bought separately" comparison that invites arithmetic
+  // without the headline framing.
+  if (info.savingsPct < MIN_LISTING_SAVINGS_PCT) return null;
   const rounded = Math.round(info.partsTotal);
   return (
     <p
