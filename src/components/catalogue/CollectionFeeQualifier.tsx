@@ -51,12 +51,7 @@ export function CollectionFeeQualifier({
       className={`text-xs mt-1 leading-snug ${className ?? ""}`}
       style={{ color: "#4a7a56" }}
     >
-      <span className="sm:hidden">
-        + from $85 collection fee — once per appointment
-      </span>
-      <span className="hidden sm:inline">
-        + from $85 collection fee — charged once per appointment, not per test
-      </span>
+      + $85 collection, once per visit
     </p>
   );
 }

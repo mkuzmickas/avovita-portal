@@ -7,6 +7,10 @@ import { renderInline } from "@/lib/catalogue/renderInline";
 import { CollectionFeeQualifier } from "./CollectionFeeQualifier";
 import { PanelIncludes } from "./PanelIncludes";
 import { PanelBreakdown } from "./PanelBreakdown";
+import {
+  PanelSavingsBadge,
+  PanelBoughtSeparately,
+} from "./PanelSavingsLine";
 import { useAnalytics } from "@/lib/analytics/useAnalytics";
 import { cartItemId } from "./types";
 import type { CatalogueTest, CatalogueCartItem, CartItem } from "./types";
@@ -304,22 +308,11 @@ function TestTableRow({
               </span>
             )}
           </div>
-          {test.sku && (
-            <span
-              aria-label={`Test code: ${test.sku}`}
-              className="block"
-              style={{
-                fontFamily:
-                  'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
-                fontSize: "11px",
-                color: "#092819",
-                marginTop: "2px",
-                letterSpacing: "0.5px",
-              }}
-            >
-              SKU: {test.sku}
-            </span>
-          )}
+          {/* SKU moved off the listing row (Dec 2026 refinements) —
+              it means nothing to a buyer scanning a price column and
+              cost a full line on every mobile row. Still rendered in
+              the expanded detail via DetailField below, and still
+              searchable via CatalogueClient's normalized-SKU filter. */}
         </td>
         <td
           className="hidden sm:table-cell px-5 py-4"
@@ -337,9 +330,16 @@ function TestTableRow({
           className="px-5 py-4 font-semibold"
           style={{ color: "#C6A04B" }}
         >
-          <div className="whitespace-nowrap">
-            {hasPrice ? formatCurrency(test.price_cad as number) : "Contact us"}
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span>
+              {hasPrice ? formatCurrency(test.price_cad as number) : "Contact us"}
+            </span>
+            <PanelSavingsBadge test={test} componentsBySku={componentsBySku} />
           </div>
+          <PanelBoughtSeparately
+            test={test}
+            componentsBySku={componentsBySku}
+          />
           <CollectionFeeQualifier
             hasPrice={hasPrice}
             collectionMethod={test.collection_method}
@@ -669,34 +669,28 @@ function TestMobileCard({
             </span>
           )}
         </div>
-        {test.sku && (
-          <span
-            className="block mt-0.5"
-            style={{
-              fontFamily:
-                'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace',
-              fontSize: "11px",
-              color: "#092819",
-              letterSpacing: "0.5px",
-            }}
-            aria-label={`Test code: ${test.sku}`}
-          >
-            SKU: {test.sku}
-          </span>
-        )}
+        {/* SKU removed from mobile row — see desktop sibling. */}
       </div>
 
       {/* Price + Add-to-Cart row — always visible, no horizontal scroll */}
       <div className="flex items-center justify-between gap-3 mb-3">
         <div className="min-w-0">
-          <div
-            className="font-semibold text-lg leading-tight"
-            style={{ color: "#C6A04B" }}
-          >
-            {hasPrice
-              ? formatCurrency(test.price_cad as number)
-              : "Contact us"}
+          <div className="flex items-center gap-2 flex-wrap">
+            <div
+              className="font-semibold text-lg leading-tight"
+              style={{ color: "#C6A04B" }}
+            >
+              {hasPrice
+                ? formatCurrency(test.price_cad as number)
+                : "Contact us"}
+            </div>
+            <PanelSavingsBadge test={test} componentsBySku={componentsBySku} />
           </div>
+          <PanelBoughtSeparately
+            test={test}
+            componentsBySku={componentsBySku}
+            variant="compact"
+          />
           <div className="mt-0.5">
             <CollectionFeeQualifier
               hasPrice={hasPrice}

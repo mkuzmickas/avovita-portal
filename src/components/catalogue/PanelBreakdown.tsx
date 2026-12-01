@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Plus, AlertTriangle, ChevronDown } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { getPanelSavings } from "@/lib/catalogue/panelSavings";
 import type {
   CatalogueTest,
   CatalogueCartItem,
@@ -97,13 +98,14 @@ export function PanelBreakdown({
     });
   }, [panel.panel_tests, componentsBySku]);
 
-  const partsTotal = useMemo(
-    () => resolved.reduce((sum, r) => sum + r.priceCad, 0),
-    [resolved],
+  const savingsInfo = useMemo(
+    () => getPanelSavings(panel, componentsBySku),
+    [panel, componentsBySku],
   );
-  const bundlePrice = panel.price_cad ?? 0;
-  const savings = Math.max(0, partsTotal - bundlePrice);
-  const savingsPct = partsTotal > 0 ? (savings / partsTotal) * 100 : 0;
+  const partsTotal = savingsInfo?.partsTotal ?? 0;
+  const bundlePrice = savingsInfo?.bundlePrice ?? panel.price_cad ?? 0;
+  const savings = savingsInfo?.savings ?? 0;
+  const savingsPct = savingsInfo?.savingsPct ?? 0;
   const panelInCart = panel.sku
     ? inCartSkus.has(panel.sku.toUpperCase())
     : false;
