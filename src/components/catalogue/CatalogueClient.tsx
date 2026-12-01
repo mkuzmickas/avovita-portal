@@ -20,6 +20,11 @@ import {
 import { OrgAwareHeader } from "@/components/org/OrgAwareHeader";
 import { TestCard } from "./TestCard";
 import { TestTable } from "./TestTable";
+import { PanelCollisionModal } from "./PanelCollisionModal";
+import {
+  detectPanelCollision,
+  type PanelCollision,
+} from "@/lib/catalogue/panelCollision";
 import { SearchBar } from "./SearchBar";
 import { CartBar } from "./CartBar";
 import { InsightsChatModal } from "./InsightsChatModal";
@@ -84,7 +89,7 @@ export function CatalogueClient({
   isLoggedIn,
 }: CatalogueClientProps) {
   const router = useRouter();
-  const { cart, totals, addItem, hydrated } = useCart();
+  const { cart, totals, addItem, removeItem, hydrated } = useCart();
   const { trackEvent } = useAnalytics();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -181,8 +186,37 @@ export function CatalogueClient({
     setAiOpen(true);
   };
 
+  // Panel ↔ component dedup guard. Required alongside the per-component
+  // Add buttons shipped on panel pages — without it a customer could add
+  // Ferritin ($110) then the Vit&Min Essential Panel ($599) and pay $709
+  // to receive one Ferritin result. Fires a warning modal; customer
+  // chooses Replace / Keep both / Cancel.
+  const [pendingCollision, setPendingCollision] = useState<{
+    collision: PanelCollision;
+    item: CatalogueCartItem;
+  } | null>(null);
+
+  const commitAdd = useCallback(
+    (item: CatalogueCartItem) => {
+      addItem({ ...item, line_type: "test" });
+    },
+    [addItem],
+  );
+
   const handleAdd = (item: CatalogueCartItem) => {
-    addItem({ ...item, line_type: "test" });
+    const sourceTest = allTests.find((t) => t.id === item.test_id);
+    if (sourceTest) {
+      const collision = detectPanelCollision({
+        newTest: sourceTest,
+        cart,
+        componentsBySku,
+      });
+      if (collision) {
+        setPendingCollision({ collision, item });
+        return;
+      }
+    }
+    commitAdd(item);
   };
 
   const toggleExpanded = useCallback((testId: string) => {
@@ -983,6 +1017,26 @@ export function CatalogueClient({
         onScrollToTest={scrollToTest}
         initialQuery={pendingAiQuery}
       />
+
+      {/* Panel ↔ component dedup warning. See handleAdd + the
+          detectPanelCollision util. */}
+      {pendingCollision && (
+        <PanelCollisionModal
+          collision={pendingCollision.collision}
+          onCancel={() => setPendingCollision(null)}
+          onAddAnyway={() => {
+            commitAdd(pendingCollision.item);
+            setPendingCollision(null);
+          }}
+          onReplace={() => {
+            for (const dup of pendingCollision.collision.duplicates) {
+              removeItem(dup.cart_item_id);
+            }
+            commitAdd(pendingCollision.item);
+            setPendingCollision(null);
+          }}
+        />
+      )}
     </div>
   );
 }
