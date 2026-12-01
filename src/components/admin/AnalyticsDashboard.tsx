@@ -305,38 +305,88 @@ export function AnalyticsDashboard({ organizations }: AnalyticsDashboardProps) {
   }, [testViewedEvents, testAddedEvents]);
 
   // Checkout funnel
+  //
+  // Step 2 (Assign) is skipped in the UI for single-person orders
+  // (CheckoutClient.tsx: setStep(personCount === 1 ? 3 : 2)), which
+  // is the vast majority. We hide it from the main funnel when its
+  // count is trivial (<5% of Step 1) and surface it as a sidenote
+  // instead, so the drop-off column stops reading "-100%" for a
+  // step that isn't actually a step for most customers.
+  //
+  // Step 3.5 (supplement fulfillment) is a conditional sub-step
+  // between Step 3 and Step 4 — shown here as an indented sub-row
+  // so it's visible without distorting the main sequential drop-off
+  // math.
   const funnelData = useMemo(() => {
+    const completedEvents = eventsByType("checkout_step_completed");
+    const countStep = (n: number) =>
+      completedEvents.filter((e) => (e.event_data?.step as number) === n)
+        .length;
+
     const started = eventsByType("checkout_started").length;
-    const step1 = eventsByType("checkout_step_completed").filter(
-      (e) => (e.event_data?.step as number) === 1,
+    const step1 = countStep(1);
+    const step2 = countStep(2);
+    const step3 = countStep(3);
+    const step35 = completedEvents.filter(
+      (e) => (e.event_data?.step as number) === 3.5,
     ).length;
-    const step2 = eventsByType("checkout_step_completed").filter(
-      (e) => (e.event_data?.step as number) === 2,
-    ).length;
-    const step3 = eventsByType("checkout_step_completed").filter(
-      (e) => (e.event_data?.step as number) === 3,
-    ).length;
-    const step4 = eventsByType("checkout_step_completed").filter(
-      (e) => (e.event_data?.step as number) === 4,
-    ).length;
+    const step4 = countStep(4);
     const completed = eventsByType("order_completed").length;
 
-    const steps = [
+    const hideStep2 = step2 < Math.max(5, step1 * 0.05);
+
+    const steps: Array<{
+      label: string;
+      count: number;
+      subStep?: boolean;
+      note?: string;
+      excludeFromDropOff?: boolean;
+    }> = [
       { label: "Checkout Started", count: started },
       { label: "Step 1 — People", count: step1 },
-      { label: "Step 2 — Assign", count: step2 },
-      { label: "Step 3 — Collection", count: step3 },
-      { label: "Step 4 — Review", count: step4 },
-      { label: "Order Completed", count: completed },
     ];
-    return steps.map((s, i) => ({
-      ...s,
-      pct: steps[0].count > 0 ? (s.count / steps[0].count) * 100 : 0,
-      dropOff:
-        i > 0 && steps[i - 1].count > 0
-          ? ((steps[i - 1].count - s.count) / steps[i - 1].count) * 100
-          : 0,
-    }));
+    if (!hideStep2) {
+      steps.push({ label: "Step 2 — Assign", count: step2 });
+    }
+    steps.push({ label: "Step 3 — Collection", count: step3 });
+    if (step35 > 0) {
+      steps.push({
+        label: "Step 3.5 — Supplements",
+        count: step35,
+        subStep: true,
+        excludeFromDropOff: true,
+      });
+    }
+    steps.push({ label: "Step 4 — Review", count: step4 });
+    steps.push({ label: "Order Completed", count: completed });
+
+    if (hideStep2 && step2 > 0) {
+      steps[1].note = `(Step 2 shown only for multi-person orders: ${step2})`;
+    } else if (hideStep2) {
+      steps[1].note =
+        "(Step 2 Assign is only shown for multi-person orders; single-person carts skip it)";
+    }
+
+    // Build drop-off vs the previous sequential (non-sub) step so
+    // the Supplements sub-row doesn't throw the column.
+    const mainSteps = steps.filter((s) => !s.subStep);
+    const mainIdxByLabel = new Map<string, number>();
+    mainSteps.forEach((s, i) => mainIdxByLabel.set(s.label, i));
+
+    return steps.map((s) => {
+      const pct = steps[0].count > 0 ? (s.count / steps[0].count) * 100 : 0;
+      let dropOff = 0;
+      if (!s.excludeFromDropOff) {
+        const idx = mainIdxByLabel.get(s.label) ?? 0;
+        if (idx > 0 && mainSteps[idx - 1].count > 0) {
+          dropOff =
+            ((mainSteps[idx - 1].count - s.count) /
+              mainSteps[idx - 1].count) *
+            100;
+        }
+      }
+      return { ...s, pct, dropOff };
+    });
   }, [eventsByType]);
 
   /* ── SESSION-LEVEL CONVERSION FUNNEL ─────────────────────────────── */
@@ -1189,38 +1239,66 @@ export function AnalyticsDashboard({ organizations }: AnalyticsDashboardProps) {
           <Section title="Checkout Funnel">
             <div className="space-y-2">
               {funnelData.map((step, i) => (
-                <div key={step.label} className="flex items-center gap-3">
+                <div key={step.label}>
                   <div
-                    className="w-40 text-xs font-medium truncate"
-                    style={{ color: CREAM }}
+                    className="flex items-center gap-3"
+                    style={{ paddingLeft: step.subStep ? 20 : 0 }}
                   >
-                    {step.label}
-                  </div>
-                  <div className="flex-1 relative h-8 rounded-lg overflow-hidden" style={{ backgroundColor: BG_DARK }}>
                     <div
-                      className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
+                      className="w-40 text-xs font-medium truncate"
                       style={{
-                        width: `${Math.max(step.pct, 2)}%`,
-                        backgroundColor:
-                          i === funnelData.length - 1 ? GREEN : GOLD,
+                        color: step.subStep ? GOLD : CREAM,
+                        fontStyle: step.subStep ? "italic" : "normal",
                       }}
-                    />
-                    <div className="absolute inset-0 flex items-center px-3">
-                      <span
-                        className="text-xs font-semibold"
-                        style={{ color: "#fff" }}
-                      >
-                        {fmt(step.count)} ({step.pct.toFixed(1)}%)
-                      </span>
-                    </div>
-                  </div>
-                  {i > 0 && step.dropOff > 0 && (
-                    <span
-                      className="text-xs w-16 text-right shrink-0"
-                      style={{ color: RED }}
                     >
-                      -{step.dropOff.toFixed(1)}%
-                    </span>
+                      {step.label}
+                    </div>
+                    <div
+                      className="flex-1 relative h-8 rounded-lg overflow-hidden"
+                      style={{ backgroundColor: BG_DARK }}
+                    >
+                      <div
+                        className="absolute inset-y-0 left-0 rounded-lg transition-all duration-500"
+                        style={{
+                          width: `${Math.max(step.pct, 2)}%`,
+                          backgroundColor:
+                            i === funnelData.length - 1 ? GREEN : GOLD,
+                          opacity: step.subStep ? 0.6 : 1,
+                        }}
+                      />
+                      <div className="absolute inset-0 flex items-center px-3">
+                        <span
+                          className="text-xs font-semibold"
+                          style={{ color: "#fff" }}
+                        >
+                          {fmt(step.count)} ({step.pct.toFixed(1)}%)
+                        </span>
+                      </div>
+                    </div>
+                    {i > 0 && !step.excludeFromDropOff && step.dropOff > 0 && (
+                      <span
+                        className="text-xs w-16 text-right shrink-0"
+                        style={{ color: RED }}
+                      >
+                        -{step.dropOff.toFixed(1)}%
+                      </span>
+                    )}
+                    {step.excludeFromDropOff && (
+                      <span
+                        className="text-xs w-16 text-right shrink-0"
+                        style={{ color: CREAM, opacity: 0.6 }}
+                      >
+                        opt-in
+                      </span>
+                    )}
+                  </div>
+                  {step.note && (
+                    <div
+                      className="text-[11px] italic mt-1"
+                      style={{ color: CREAM, opacity: 0.65, paddingLeft: 164 }}
+                    >
+                      {step.note}
+                    </div>
                   )}
                 </div>
               ))}

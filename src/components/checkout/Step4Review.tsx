@@ -30,6 +30,7 @@ import { computeVisitFees } from "@/lib/checkout/visit-fees";
 import { computeDiscount } from "@/lib/checkout/discount";
 import { calculateTotals } from "@/lib/checkout/totals";
 import { validateAssignments } from "@/lib/checkout/reconcileAssignments";
+import { useAnalytics } from "@/lib/analytics/useAnalytics";
 import { DiscountBanner } from "./DiscountBanner";
 import type { PersonAssignmentEntry } from "./Step2AssignTests";
 
@@ -92,6 +93,7 @@ export function Step4Review({
   const discountEligible =
     repeatClient.eligible || !!acceptedQuoteNumber;
   const [submitting, setSubmitting] = useState(false);
+  const { trackEvent } = useAnalytics();
   const [error, setError] = useState<string | null>(null);
 
   const kitFee = computeKitServiceFee(cart);
@@ -185,6 +187,12 @@ export function Step4Review({
 
   const handlePay = async () => {
     if (!canProceed) return;
+    // Fire step:4 completion BEFORE the Stripe redirect so the
+    // checkout funnel captures customers who reviewed + clicked Pay
+    // but then bounced on the Stripe hosted page. Previously the
+    // step:4 event was fired on the success page, which made it
+    // identical to order_completed and hid Stripe-page abandonment.
+    trackEvent("checkout_step_completed", { step: 4 });
     setSubmitting(true);
     setError(null);
 

@@ -245,19 +245,19 @@ export function CheckoutSuccessV2({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Fire the terminal funnel events on mount. The old CheckoutSuccessClient
-  // had these but was orphaned when V2 replaced it, which left the admin
-  // analytics dashboard showing 0 for "Step 4 — Review" and
-  // "Order Completed" despite real orders going through. The sessionStorage
-  // guard keys off the Stripe sessionId so a page refresh on the success
-  // URL doesn't double-count.
+  // Fire order_completed on mount. step:4 used to fire here too, but
+  // that made the "Step 4 — Review" funnel bar identical to Order
+  // Completed and hid Stripe-page abandonment. step:4 now fires in
+  // Step4Review.tsx when the customer clicks Proceed to Payment, so
+  // a gap between step:4 and order_completed is the real Stripe
+  // drop-off. The sessionStorage guard keys off the Stripe sessionId
+  // so a page refresh on the success URL doesn't double-count.
   const { trackEvent } = useAnalytics();
   useEffect(() => {
     if (typeof window === "undefined") return;
     const key = `av-order-tracked-${sessionId}`;
     if (window.sessionStorage.getItem(key)) return;
     window.sessionStorage.setItem(key, "1");
-    trackEvent("checkout_step_completed", { step: 4 });
     trackEvent("order_completed", {
       order_id: orderIdShort,
       total,

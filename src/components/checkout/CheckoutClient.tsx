@@ -513,12 +513,16 @@ export function CheckoutClient({
   // For kit-only orders there's no phlebotomist visit, so person count
   // is always 1. The reconcile effect above populates assignments
   // from the cart whenever personCount changes, so we only need to
-  // set the count + jump ahead.
+  // set the count + jump ahead. Fire step:1 synthetically so the
+  // funnel accurately reflects "customer passed the People phase" —
+  // without this, kit-only orders show up as checkout_started-but-
+  // never-step:1, inflating the apparent People-step drop-off.
   useEffect(() => {
     if (!hydrated || !restored || !isKitOnly || step !== 1) return;
     setPersonCount(1);
+    trackEvent("checkout_step_completed", { step: 1 });
     setStep(3);
-  }, [hydrated, restored, isKitOnly, step, cart]);
+  }, [hydrated, restored, isKitOnly, step, cart, trackEvent]);
 
   // ─── Analytics: checkout abandoned (beforeunload) ──────────────────
   useEffect(() => {
