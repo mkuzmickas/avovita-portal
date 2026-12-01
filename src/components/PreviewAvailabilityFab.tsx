@@ -66,7 +66,25 @@ export function PreviewAvailabilityFab() {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  const hidden = shouldHide(pathname);
+  const hiddenByRoute = shouldHide(pathname);
+
+  // Hide the FAB while a panel detail is expanded on mobile — the
+  // "Check available dates" pill overlaps the OR-ADD-INDIVIDUAL-TESTS
+  // heading and clips the first component row. PanelBreakdown
+  // dispatches av:panel-detail-open / av:panel-detail-close on mount
+  // and unmount so the two components stay decoupled.
+  const [panelOpenCount, setPanelOpenCount] = useState(0);
+  useEffect(() => {
+    const onOpen = () => setPanelOpenCount((n) => n + 1);
+    const onClose = () => setPanelOpenCount((n) => Math.max(0, n - 1));
+    window.addEventListener("av:panel-detail-open", onOpen);
+    window.addEventListener("av:panel-detail-close", onClose);
+    return () => {
+      window.removeEventListener("av:panel-detail-open", onOpen);
+      window.removeEventListener("av:panel-detail-close", onClose);
+    };
+  }, []);
+  const hidden = hiddenByRoute || panelOpenCount > 0;
 
   // Reset modal state whenever the route changes (incl. into a hidden
   // route). This keeps "each FAB click shows a fresh preview" true and

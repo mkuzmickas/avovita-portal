@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, Plus, AlertTriangle, ChevronDown } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import type {
@@ -65,6 +65,19 @@ export function PanelBreakdown({
   onAddComponent,
 }: PanelBreakdownProps) {
   const [showNested, setShowNested] = useState<Set<string>>(new Set());
+
+  // Signal to the layout-level PreviewAvailabilityFab that a panel
+  // detail is open, so it can hide itself on mobile where its
+  // fixed-position pill overlaps the OR-ADD-INDIVIDUAL-TESTS heading
+  // and clips the first component row. Custom events keep the FAB
+  // decoupled — no shared context plumbing needed.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent("av:panel-detail-open"));
+    return () => {
+      window.dispatchEvent(new CustomEvent("av:panel-detail-close"));
+    };
+  }, []);
 
   const resolved: ResolvedComponent[] = useMemo(() => {
     const entries = panel.panel_tests ?? [];
@@ -135,27 +148,48 @@ export function PanelBreakdown({
           borderBottom: "1px solid #E5E2D4",
         }}
       >
+        {/* à-la-carte sum must carry an explicit "bought separately" /
+            "individually" label — the Canadian Competition Act's
+            ordinary-selling-price area expects a struck-through
+            reference price to be a price actually charged for a
+            meaningful period, and $1,543 has never been a price the
+            Men's Hormone Panel sold at. The qualifier turns an
+            implied former price into a factual comparison. See
+            Mike's Dec 2026 panel-page refinements note. */}
         {partsTotal > 0 && (
           <p
-            className="font-heading text-2xl sm:text-3xl font-semibold leading-tight mb-2"
-            style={{
-              color: "#092819",
-              fontFamily: '"Cormorant Garamond", Georgia, serif',
-            }}
+            className="text-base sm:text-lg leading-tight mb-1"
+            style={{ color: "rgba(9, 40, 25, 0.65)" }}
           >
-            {formatCurrency(partsTotal)} of testing for{" "}
-            <span style={{ color: "#C6A04B" }}>
-              {formatCurrency(bundlePrice)}
-            </span>
+            <span className="line-through">
+              {formatCurrency(partsTotal)}
+            </span>{" "}
+            bought separately
           </p>
         )}
+        <p
+          className="font-heading text-3xl sm:text-4xl font-semibold leading-tight mb-1"
+          style={{
+            color: "#092819",
+            fontFamily: '"Cormorant Garamond", Georgia, serif',
+          }}
+        >
+          <span style={{ color: "#C6A04B" }}>
+            {formatCurrency(bundlePrice)}
+          </span>{" "}
+          <span
+            className="text-base sm:text-lg font-normal"
+            style={{ color: "rgba(9, 40, 25, 0.7)" }}
+          >
+            as the panel
+          </span>
+        </p>
         {savings > 0 && (
           <p
             className="text-sm font-semibold mb-4"
             style={{ color: "#154D31" }}
           >
-            Save {formatCurrency(savings)} ({savingsPct.toFixed(0)}%) vs
-            buying each test on its own
+            You save {formatCurrency(savings)} ({savingsPct.toFixed(0)}%)
           </p>
         )}
         <button
@@ -211,7 +245,6 @@ export function PanelBreakdown({
             const canAdd = !!r.test && r.test.price_cad !== null && !inCart;
             const showingNested = showNested.has(r.code);
             const displayName = r.test?.name ?? r.fallbackName;
-            const shortDesc = oneLiner(r.test?.description);
             return (
               <li
                 key={r.code}
@@ -261,14 +294,6 @@ export function PanelBreakdown({
                       </button>
                     )}
                   </div>
-                  {shortDesc && (
-                    <p
-                      className="text-xs leading-snug mt-0.5"
-                      style={{ color: "rgba(9, 40, 25, 0.75)" }}
-                    >
-                      {shortDesc}
-                    </p>
-                  )}
                   {isNested && showingNested && (
                     <ul
                       className="mt-2 pl-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px]"
@@ -364,17 +389,3 @@ function TuesdayNotice() {
   );
 }
 
-/** First sentence, or ~140 chars, whichever is shorter. Strips markdown
- *  that would render as noise in a cramped row. */
-function oneLiner(desc: string | null | undefined): string {
-  if (!desc) return "";
-  const stripped = desc
-    .replace(/\s+/g, " ")
-    .replace(/[*_`#>]/g, "")
-    .trim();
-  if (stripped.length === 0) return "";
-  const sentenceEnd = stripped.search(/[.!?]\s|$/);
-  const end = sentenceEnd > 0 && sentenceEnd < 140 ? sentenceEnd + 1 : 140;
-  const slice = stripped.slice(0, end).trim();
-  return slice.length < stripped.length ? slice.replace(/[.,;:]$/, "") + "…" : slice;
-}

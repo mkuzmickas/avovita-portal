@@ -396,6 +396,22 @@ function TestTableRow({
             >
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <div className="lg:col-span-2 space-y-4">
+                  {/* Panel savings box appears above the description so
+                      the strongest argument (the saving) anchors the
+                      page, not the price. See Mike's Dec 2026
+                      panel-page refinements note — desktop was
+                      anchoring on cost because this block used to
+                      sit below a long description. */}
+                  {test.panel_tests && test.panel_tests.length > 0 &&
+                    componentsBySku && (
+                      <PanelBreakdown
+                        panel={test}
+                        componentsBySku={componentsBySku}
+                        inCartSkus={inCartSkus ?? new Set()}
+                        onAddPanel={addTest}
+                        onAddComponent={onAdd}
+                      />
+                    )}
                   {test.category && (
                     <div className="flex flex-wrap items-center gap-2">
                       <span
@@ -470,22 +486,13 @@ function TestTableRow({
                     </a>
                   )}
 
-                  {test.panel_tests && test.panel_tests.length > 0 && (
-                    componentsBySku ? (
-                      <PanelBreakdown
-                        panel={test}
-                        componentsBySku={componentsBySku}
-                        inCartSkus={inCartSkus ?? new Set()}
-                        onAddPanel={addTest}
-                        onAddComponent={onAdd}
-                      />
-                    ) : (
+                  {test.panel_tests && test.panel_tests.length > 0 &&
+                    !componentsBySku && (
                       <PanelIncludes
                         panelTests={test.panel_tests}
                         variant="detail"
                       />
-                    )
-                  )}
+                    )}
                 </div>
 
                 <div className="flex flex-col items-stretch lg:items-end justify-start gap-3">
@@ -507,47 +514,54 @@ function TestTableRow({
                       collectionMethod={test.collection_method}
                     />
                   </div>
-                  {hasPrice ? (
-                    <button
-                      type="button"
-                      onClick={handleAdd}
-                      disabled={showInCart}
-                      className="flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-colors lg:min-w-[180px]"
-                      style={
-                        showInCart
-                          ? {
-                              backgroundColor: "rgba(141, 198, 63, 0.15)",
-                              color: "#88D45D",
-                              border: "1px solid #88D45D",
-                              cursor: "default",
-                            }
-                          : {
-                              backgroundColor: "#C6A04B",
-                              color: "#ffffff",
-                            }
-                      }
-                    >
-                      {showInCart ? (
-                        <>
-                          <Check className="w-4 h-4" />
-                          In Cart
-                        </>
-                      ) : (
-                        <>
-                          <ShoppingCart className="w-4 h-4" />
-                          Add to Cart
-                        </>
-                      )}
-                    </button>
-                  ) : (
-                    <a
-                      href="mailto:support@avovita.ca"
-                      onClick={(e) => e.stopPropagation()}
-                      className="flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-colors lg:min-w-[180px]"
-                      style={{ backgroundColor: "#C6A04B", color: "#ffffff" }}
-                    >
-                      Contact Us to Order
-                    </a>
+                  {/* For panels, the only Add CTA lives inside the
+                      savings box ("Add full panel — $699") so the
+                      buyer never sees two identical buttons two
+                      inches apart. Non-panel rows keep the right-rail
+                      Add button. */}
+                  {!(test.panel_tests && test.panel_tests.length > 0) && (
+                    hasPrice ? (
+                      <button
+                        type="button"
+                        onClick={handleAdd}
+                        disabled={showInCart}
+                        className="flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-colors lg:min-w-[180px]"
+                        style={
+                          showInCart
+                            ? {
+                                backgroundColor: "rgba(141, 198, 63, 0.15)",
+                                color: "#88D45D",
+                                border: "1px solid #88D45D",
+                                cursor: "default",
+                              }
+                            : {
+                                backgroundColor: "#C6A04B",
+                                color: "#ffffff",
+                              }
+                        }
+                      >
+                        {showInCart ? (
+                          <>
+                            <Check className="w-4 h-4" />
+                            In Cart
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingCart className="w-4 h-4" />
+                            Add to Cart
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <a
+                        href="mailto:support@avovita.ca"
+                        onClick={(e) => e.stopPropagation()}
+                        className="flex items-center justify-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-colors lg:min-w-[180px]"
+                        style={{ backgroundColor: "#C6A04B", color: "#ffffff" }}
+                      >
+                        Contact Us to Order
+                      </a>
+                    )
                   )}
                 </div>
               </div>
@@ -776,6 +790,19 @@ function TestMobileCard({
           className="mt-3 pt-3 border-t space-y-3"
           style={{ borderColor: "#E5E2D4" }}
         >
+          {/* Mobile already placed the savings box above the fold —
+              keep PanelBreakdown here as the first element so desktop
+              layout can match mobile (not the other way round). */}
+          {test.panel_tests && test.panel_tests.length > 0 &&
+            componentsBySku && (
+              <PanelBreakdown
+                panel={test}
+                componentsBySku={componentsBySku}
+                inCartSkus={inCartSkus ?? new Set()}
+                onAddPanel={addTest}
+                onAddComponent={onAdd}
+              />
+            )}
           {test.category && (
             <span
               className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium border"
@@ -822,19 +849,10 @@ function TestMobileCard({
               Requisition Form
             </a>
           )}
-          {test.panel_tests && test.panel_tests.length > 0 && (
-            componentsBySku ? (
-              <PanelBreakdown
-                panel={test}
-                componentsBySku={componentsBySku}
-                inCartSkus={inCartSkus ?? new Set()}
-                onAddPanel={addTest}
-                onAddComponent={onAdd}
-              />
-            ) : (
+          {test.panel_tests && test.panel_tests.length > 0 &&
+            !componentsBySku && (
               <PanelIncludes panelTests={test.panel_tests} variant="detail" />
-            )
-          )}
+            )}
         </div>
       </div>
     </div>
