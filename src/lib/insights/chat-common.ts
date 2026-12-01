@@ -126,7 +126,7 @@ export async function buildTestCatalog(): Promise<string> {
     const { data, error } = await supabase
       .from("tests")
       .select(
-        "name, sku, category, description, price_cad, turnaround_display, collection_method, lab:labs(name)",
+        "name, sku, category, description, panel_component_blurb, price_cad, turnaround_display, collection_method, panel_tests, lab:labs(name)",
       )
       .eq("active", true)
       .order("name", { ascending: true });
@@ -136,14 +136,17 @@ export async function buildTestCatalog(): Promise<string> {
       return cachedCatalog?.value ?? "";
     }
 
+    type PanelTestEntry = { name: string; code: string };
     type Row = {
       name: string;
       sku: string | null;
       category: string | null;
       description: string | null;
+      panel_component_blurb: string | null;
       price_cad: number | null;
       turnaround_display: string | null;
       collection_method: string | null;
+      panel_tests: PanelTestEntry[] | null;
       lab: { name: string } | { name: string }[] | null;
     };
     const rows = (data ?? []) as unknown as Row[];
@@ -161,6 +164,17 @@ export async function buildTestCatalog(): Promise<string> {
       return trimmed.slice(0, 597).trimEnd() + "...";
     };
 
+    // Build a SKU → row map so panel savings can be computed from live
+    // component prices without a second DB round trip. Nested panels
+    // (COVID_PANEL -> THYROID_FUNCTION_PANEL) enter at their own bundle
+    // price via the same map — matches the on-site PanelBreakdown's
+    // "bought separately" math so the chatbot never contradicts the
+    // product page.
+    const bySku = new Map<string, Row>();
+    for (const r of rows) {
+      if (r.sku) bySku.set(r.sku.toUpperCase(), r);
+    }
+
     const lines = rows.map((t) => {
       const lab = Array.isArray(t.lab) ? t.lab[0] : t.lab;
       const labName = lab?.name ?? "—";
@@ -175,11 +189,49 @@ export async function buildTestCatalog(): Promise<string> {
       const categoryBit = category ? ` | Category: ${category}` : "";
       const description = normaliseDescription(t.description);
       const descriptionLine = description ? `\n  Details: ${description}` : "";
-      return `- ${t.name} | Code: ${code} | ${price} | Lab: ${labName}${categoryBit}${turnaroundBit}${kitBit}${descriptionLine}`;
+
+      const isPanel =
+        Array.isArray(t.panel_tests) && t.panel_tests.length > 0;
+      const panelTag = isPanel ? "[PANEL] " : "";
+
+      // One-line blurb added in Dec 2026 — "what it measures + who
+      // commonly orders it". Reads the same in chat as it does under
+      // the test name on /tests.
+      const blurb = (t.panel_component_blurb ?? "").trim();
+      const blurbLine = blurb ? `\n  Panel note: ${blurb}` : "";
+
+      let panelExtras = "";
+      if (isPanel && t.price_cad != null && t.panel_tests) {
+        let partsTotal = 0;
+        const componentNames: string[] = [];
+        for (const entry of t.panel_tests) {
+          const comp = bySku.get(entry.code.toUpperCase());
+          const compPrice = comp?.price_cad;
+          if (typeof compPrice === "number") partsTotal += compPrice;
+          componentNames.push(
+            comp?.name ?? entry.name ?? entry.code,
+          );
+        }
+        const savings = Math.max(0, partsTotal - t.price_cad);
+        const pct = partsTotal > 0 ? Math.round((savings / partsTotal) * 100) : 0;
+        const includesLine = `\n  Includes: ${componentNames.join(", ")}`;
+        const savingsLine =
+          partsTotal > 0 && savings > 0
+            ? `\n  Bundle vs. parts: $${Math.round(partsTotal)} bought separately — $${t.price_cad} as the panel (save $${Math.round(savings)}, ${pct}%)`
+            : "";
+        panelExtras = includesLine + savingsLine;
+      }
+
+      return `- ${panelTag}${t.name} | Code: ${code} | ${price} | Lab: ${labName}${categoryBit}${turnaroundBit}${kitBit}${descriptionLine}${blurbLine}${panelExtras}`;
     });
 
     const value =
-      "\n\n## AvoVita Test Directory\n\nThe following tests are available through AvoVita. You MUST only recommend tests from this list — never recommend a test that does not appear here. Each entry's `Details:` line is the admin-maintained description for that test — use it to answer questions about what a panel contains, what a single-marker test measures, how it is run, and any specimen or preparation caveats. If the Details line does not cover what the client asked and you cannot answer from the rest of this prompt, say that and offer the contact form rather than inventing specifics.\n\n" +
+      "\n\n## AvoVita Test Directory\n\nThe following tests are available through AvoVita. You MUST only recommend tests from this list — never recommend a test that does not appear here.\n\n" +
+      "Row-reading notes for the model:\n" +
+      "  • `[PANEL]` prefix identifies AvoVita bundle products. Their `Includes:` line lists the component tests and their `Bundle vs. parts:` line states the saving in the required `$X bought separately — $Y as the panel (save $Z, N%)` framing. When recommending a panel, quote this saving line — do NOT invent a strikethrough comparison.\n" +
+      "  • `Details:` is the admin-maintained long description. Use it for what-is-in-it / specimen / prep questions.\n" +
+      "  • `Panel note:` is the short per-test blurb used on the panel component list. Use it when a buyer asks about an individual marker inside a panel they are considering.\n" +
+      "  • Never fabricate a price, a component, or a saving that is not explicitly on one of these three lines.\n\n" +
       lines.join("\n");
 
     cachedCatalog = { value, expiresAt: now + CATALOG_TTL_MS };
