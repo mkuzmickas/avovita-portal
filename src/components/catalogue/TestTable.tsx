@@ -374,7 +374,16 @@ function TestTableRow({
           <div
             className="overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out"
             style={{
-              maxHeight: expanded ? "640px" : "0px",
+              // Panels can have 12-16 component rows beneath their
+              // headline + CTA, easily exceeding the single-test
+              // ceiling. Use a generous panel ceiling so Men's Hormone
+              // (12 rows) and Vitamins & Minerals Advanced (16 rows)
+              // don't clip into the next catalogue row underneath.
+              maxHeight: expanded
+                ? test.panel_tests && test.panel_tests.length > 0
+                  ? "2400px"
+                  : "640px"
+                : "0px",
               opacity: expanded ? 1 : 0,
             }}
           >
@@ -752,7 +761,14 @@ function TestMobileCard({
       <div
         className="overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out"
         style={{
-          maxHeight: expanded ? "720px" : "0px",
+          // See desktop sibling at ~line 377 — panels need a bigger
+          // ceiling than the single-test default or the component
+          // list clips into the next catalogue card underneath.
+          maxHeight: expanded
+            ? test.panel_tests && test.panel_tests.length > 0
+              ? "2400px"
+              : "720px"
+            : "0px",
           opacity: expanded ? 1 : 0,
         }}
       >
