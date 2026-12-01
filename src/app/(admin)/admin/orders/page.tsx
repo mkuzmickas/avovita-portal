@@ -118,19 +118,33 @@ export default async function AdminOrdersPage({
 
   return (
     <div className="p-6 max-w-[1800px] mx-auto">
-      <div className="mb-8">
-        <h1
-          className="font-heading text-3xl font-semibold"
+      <div className="mb-8 flex items-end justify-between gap-4">
+        <div>
+          <h1
+            className="font-heading text-3xl font-semibold"
+            style={{
+              color: "#ffffff",
+              fontFamily: '"Cormorant Garamond", Georgia, serif',
+            }}
+          >
+            <span style={{ color: "#c4973a" }}>Orders</span>
+          </h1>
+          <p className="mt-1" style={{ color: "#e8d5a3" }}>
+            Manage and update status for all patient orders.
+          </p>
+        </div>
+        <a
+          href="/api/admin/orders/export"
+          className="rounded-lg border px-4 py-2 text-sm font-semibold transition hover:opacity-90"
           style={{
-            color: "#ffffff",
-            fontFamily: '"Cormorant Garamond", Georgia, serif',
+            backgroundColor: "#c4973a",
+            borderColor: "#c4973a",
+            color: "#0a1a0d",
           }}
+          title="Download full sales history as CSV — one row per order line with order totals, patient, test SKU, lab, promo flag, and payment / shipping metadata"
         >
-          <span style={{ color: "#c4973a" }}>Orders</span>
-        </h1>
-        <p className="mt-1" style={{ color: "#e8d5a3" }}>
-          Manage and update status for all patient orders.
-        </p>
+          Download Sales CSV
+        </a>
       </div>
 
       <MayoBatchShipmentUpload />
