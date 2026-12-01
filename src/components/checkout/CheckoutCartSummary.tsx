@@ -12,6 +12,11 @@ import { cartItemId, cartItemName } from "@/components/catalogue/types";
 import type { CartItem } from "@/components/catalogue/types";
 import type { VisitFees } from "@/lib/checkout/types";
 import { calculateTotals } from "@/lib/checkout/totals";
+import {
+  VitalityCheckNudgeCard,
+  useVitalityNudge,
+} from "@/components/cart/VitalityCheckNudgeCard";
+import { useRouter } from "next/navigation";
 
 interface CheckoutCartSummaryProps {
   cart: CartItem[];
@@ -118,11 +123,27 @@ export function CheckoutCartSummary({
   const subtotalAfterDiscount = totals.subtotalAfterDiscount;
   const total = totals.grandTotal;
 
+  const vitality = useVitalityNudge(cart);
+  const router = useRouter();
+
   return (
     <aside
       className="rounded-xl border p-5 sticky top-6"
       style={{ backgroundColor: "#FFFFFF", borderColor: "#E5E2D4" }}
     >
+      {vitality.shouldShow && (
+        <div className="mb-4">
+          <VitalityCheckNudgeCard
+            surface="checkout"
+            onBrowseTests={() => {
+              vitality.onBrowseTests();
+              vitality.dismiss();
+              router.push("/tests");
+            }}
+            onDismiss={vitality.dismiss}
+          />
+        </div>
+      )}
       <div className="flex items-center gap-2 mb-4">
         <ShoppingBag className="w-4 h-4" style={{ color: "#C6A04B" }} />
         <h2

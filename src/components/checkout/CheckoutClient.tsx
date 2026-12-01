@@ -23,7 +23,6 @@ import {
 import {
   VITALITY_CHECK_ENABLED,
   cartHasVitalityCheck,
-  shouldNudgeForVitalityCheck,
   shouldOfferVitalityCheck,
 } from "@/lib/promo/vitalityCheck";
 import { computeVisitFees } from "@/lib/checkout/visit-fees";
@@ -174,9 +173,13 @@ export function CheckoutClient({
     if (hasNonTest) return;
     if (shouldOfferVitalityCheck(cart)) {
       setVitalityModal("picker");
-    } else if (shouldNudgeForVitalityCheck(cart)) {
-      setVitalityModal("nudge");
     }
+    // Nudge path removed Dec 2026 — the modal nudge only ever fired on
+    // Step 1 of /checkout (after the customer had already left the
+    // catalogue). The inline VitalityCheckNudgeCard in CartBar +
+    // CheckoutCartSummary surfaces the 1-test prompt while the
+    // decision is still live and non-interrupting; see Vitality
+    // Check "turn reward into lever" spec.
   }, [hydrated, vitalityOptions, step, cart]);
   const [assignments, setAssignments] = useState<PersonAssignmentEntry[]>([]);
   const [collectionAddress, setCollectionAddress] =

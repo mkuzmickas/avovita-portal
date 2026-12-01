@@ -59,13 +59,36 @@ export const VITALITY_CHECK_SKUS: ReadonlySet<string> = new Set<string>(
 
 export type VitalitySku = (typeof VITALITY_CHECK_OPTIONS)[number]["sku"];
 
-export const VITALITY_CHECK_TERMS = [
-  "Your free Vitality Check must be collected for the same person as your other tests on this order — it is not transferable to another person.",
-  "It is collected at the same appointment as the rest of the order; it cannot be scheduled separately or redeemed later.",
-  "Available only when your order contains 2 or more paid test lines. The free test does not itself count toward that minimum.",
+/**
+ * Face-of-the-modal terms — the two bullets that change what the
+ * customer actually does. Kept intentionally short so the gift
+ * doesn't read as a stack of fine print.
+ */
+export const VITALITY_CHECK_TERMS_PRIMARY = [
+  "Collected for the same person, at the same appointment as the rest of the order.",
+  "Requires two or more paid tests; the free test does not count toward that minimum.",
+];
+
+/**
+ * Secondary terms — non-transferability, combinability, scope, and
+ * the AvoVita-may-end clause. Real but not customer-actionable, so
+ * they live behind a "Full terms" disclosure on the modal.
+ */
+export const VITALITY_CHECK_TERMS_SECONDARY = [
+  "Your free Vitality Check is not transferable to another person.",
   "Not combinable with other test-level promotions or quote-entered manual discounts.",
-  "Available per order, not per account — one free Vitality Check per qualifying order.",
+  "One free Vitality Check per qualifying order, not per account.",
   "AvoVita may adjust or end this promotion at any time.",
+];
+
+/**
+ * @deprecated Use VITALITY_CHECK_TERMS_PRIMARY + _SECONDARY. Kept as
+ * a concatenated alias so any caller that imports the old array still
+ * compiles; remove once no consumers remain.
+ */
+export const VITALITY_CHECK_TERMS = [
+  ...VITALITY_CHECK_TERMS_PRIMARY,
+  ...VITALITY_CHECK_TERMS_SECONDARY,
 ];
 
 export function paidTestLines(cart: CartItem[]): CartItemTest[] {

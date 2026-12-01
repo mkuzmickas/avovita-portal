@@ -8,6 +8,10 @@ import { formatCurrency } from "@/lib/utils";
 import { useCart } from "@/components/cart/CartContext";
 import { useRepeatClient } from "@/components/account/RepeatClientContext";
 import { useOrg } from "@/components/org/OrgContext";
+import {
+  VitalityCheckNudgeCard,
+  useVitalityNudge,
+} from "@/components/cart/VitalityCheckNudgeCard";
 import type { CartItem } from "./types";
 
 interface CartBarProps {
@@ -121,6 +125,14 @@ export function CartBar({ cart: cartProp }: CartBarProps) {
   const showGuestSignInNudge =
     !repeatClient.loading && !repeatClient.loggedIn;
 
+  // Vitality Check nudge — treatment-bucket sessions whose cart holds
+  // exactly one paid test see a persuasion card inviting them to add
+  // a second so the free test unlocks. Hook returns `shouldShow:
+  // false` for control-bucket, non-eligible carts, and dismissed-
+  // this-session, and handles the shown / dismissed / upgraded
+  // analytics events on its own.
+  const vitality = useVitalityNudge(cart);
+
   return (
     <>
     <div
@@ -208,6 +220,29 @@ export function CartBar({ cart: cartProp }: CartBarProps) {
               Repeat-client discount applied — $20 off each test · You&apos;re
               saving {formatCurrency(discount.total)}
             </p>
+          </div>
+        </div>
+      )}
+
+      {/* Vitality Check nudge — surfaces to one-paid-test carts (minus
+          the control bucket) so the 56% of customers who stop at a
+          single test see the free-with-2 offer while the decision is
+          still live, rather than first seeing it on a modal at Step 1
+          of /checkout. */}
+      {vitality.shouldShow && (
+        <div
+          className="border-b"
+          style={{ borderColor: "#C6A04B", backgroundColor: "#0a1a0d" }}
+        >
+          <div className="max-w-7xl mx-auto px-3 sm:px-6 py-3">
+            <VitalityCheckNudgeCard
+              surface="catalogue"
+              onBrowseTests={() => {
+                vitality.onBrowseTests();
+                vitality.dismiss();
+              }}
+              onDismiss={vitality.dismiss}
+            />
           </div>
         </div>
       )}

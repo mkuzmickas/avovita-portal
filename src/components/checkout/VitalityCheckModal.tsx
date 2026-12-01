@@ -6,9 +6,11 @@ import { X, Plus, Gift, Loader2, CheckCircle, Info } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import {
   VITALITY_CHECK_OPTIONS,
-  VITALITY_CHECK_TERMS,
+  VITALITY_CHECK_TERMS_PRIMARY,
+  VITALITY_CHECK_TERMS_SECONDARY,
   VITALITY_CHECK_MIN_PAID_TESTS,
 } from "@/lib/promo/vitalityCheck";
+import { useAnalytics } from "@/lib/analytics/useAnalytics";
 import type { CartItemTest } from "@/components/catalogue/types";
 
 export interface VitalityOptionHydrated {
@@ -57,6 +59,8 @@ export function VitalityCheckModal({
 }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showFullTerms, setShowFullTerms] = useState(false);
+  const { trackEvent } = useAnalytics();
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -75,6 +79,22 @@ export function VitalityCheckModal({
     if (!picked) return;
     const choice = options.find((o) => o.sku === picked);
     if (!choice) return;
+    // vitality_prompt_claimed — correlated with the one-test nudge
+    // card by the sessionStorage shown-flag. Lets the analytics
+    // dashboard answer "of carts shown the prompt, what share
+    // claimed" without doing cart-level joins in SQL.
+    try {
+      const promptedFlag =
+        typeof window !== "undefined" &&
+        window.sessionStorage.getItem("av-vitality-prompt-shown") === "1";
+      trackEvent("vitality_prompt_claimed", {
+        test_sku: choice.sku,
+        test_id: choice.test_id,
+        prompted_at_one_test: promptedFlag,
+      });
+    } catch {
+      /* analytics never blocks the user */
+    }
     setSubmitting(true);
     try {
       onPick(choice);
@@ -159,7 +179,9 @@ export function VitalityCheckModal({
             />
           )}
 
-          {/* T&Cs — shared between variants */}
+          {/* T&Cs — primary bullets only on the face; secondary terms
+              live behind a disclosure so a gift doesn't sit under six
+              lines of fine print. */}
           <div
             className="mt-5 rounded-lg border p-3"
             style={{
@@ -167,24 +189,43 @@ export function VitalityCheckModal({
               borderColor: "#2d6b35",
             }}
           >
-            <div
-              className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-2"
-              style={{ color: "#C6A04B", letterSpacing: "0.08em" }}
-            >
-              <Info className="w-3.5 h-3.5" />
-              Promo terms
-            </div>
             <ul
               className="space-y-1.5 text-xs leading-relaxed"
               style={{ color: "#e8d5a3" }}
             >
-              {VITALITY_CHECK_TERMS.map((t, i) => (
+              {VITALITY_CHECK_TERMS_PRIMARY.map((t, i) => (
                 <li key={i} className="flex items-start gap-1.5">
                   <span style={{ color: "#8dc63f" }}>·</span>
                   <span>{t}</span>
                 </li>
               ))}
             </ul>
+            <button
+              type="button"
+              onClick={() => setShowFullTerms((v) => !v)}
+              className="inline-flex items-center gap-1 mt-2 text-[11px] font-semibold"
+              style={{ color: "#C6A04B" }}
+              aria-expanded={showFullTerms}
+            >
+              <Info className="w-3 h-3" />
+              {showFullTerms ? "Hide full terms" : "Full terms"}
+            </button>
+            {showFullTerms && (
+              <ul
+                className="space-y-1.5 text-[11px] leading-relaxed mt-2 pl-1 pt-2 border-t"
+                style={{
+                  color: "rgba(232,213,163,0.8)",
+                  borderColor: "#2d6b35",
+                }}
+              >
+                {VITALITY_CHECK_TERMS_SECONDARY.map((t, i) => (
+                  <li key={i} className="flex items-start gap-1.5">
+                    <span style={{ color: "#8dc63f" }}>·</span>
+                    <span>{t}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
@@ -203,7 +244,7 @@ export function VitalityCheckModal({
               backgroundColor: "transparent",
             }}
           >
-            {variant === "nudge" ? "No thanks, continue" : "Skip the freebie"}
+            No thanks
           </button>
 
           {variant === "nudge" ? (
