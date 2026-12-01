@@ -78,16 +78,30 @@ export default async function AdminTestsPage() {
             Catalogue management — edit, activate, and feature tests.
           </p>
         </div>
-        <div
-          className="rounded-lg border px-4 py-2"
-          style={{ backgroundColor: "#1a3d22", borderColor: "#2d6b35" }}
-        >
-          <p className="text-xs" style={{ color: "#6ab04c" }}>
-            Total Tests
-          </p>
-          <p className="text-xl font-semibold" style={{ color: "#c4973a" }}>
-            {tests.length}
-          </p>
+        <div className="flex items-center gap-3">
+          <a
+            href="/api/admin/tests/export"
+            className="rounded-lg border px-4 py-2 text-sm font-semibold transition hover:opacity-90"
+            style={{
+              backgroundColor: "#c4973a",
+              borderColor: "#c4973a",
+              color: "#0a1a0d",
+            }}
+            title="Download the full catalogue as CSV — SKU, name, lab, cost, price, margin, ship temp, collection method, turnaround, specimen, Mayo ID"
+          >
+            Download CSV
+          </a>
+          <div
+            className="rounded-lg border px-4 py-2"
+            style={{ backgroundColor: "#1a3d22", borderColor: "#2d6b35" }}
+          >
+            <p className="text-xs" style={{ color: "#6ab04c" }}>
+              Total Tests
+            </p>
+            <p className="text-xl font-semibold" style={{ color: "#c4973a" }}>
+              {tests.length}
+            </p>
+          </div>
         </div>
       </div>
 
