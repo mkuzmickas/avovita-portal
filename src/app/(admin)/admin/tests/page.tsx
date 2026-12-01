@@ -24,7 +24,7 @@ export default async function AdminTestsPage() {
       .from("tests")
       .select(
         `
-        id, lab_id, name, slug, description, category, price_cad,
+        id, lab_id, name, slug, description, panel_component_blurb, category, price_cad,
         turnaround_display, turnaround_min_days, turnaround_max_days,
         turnaround_note, specimen_type,
         ship_temp_legacy_freeform, ship_temperature_legacy_enum,

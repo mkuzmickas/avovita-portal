@@ -40,6 +40,7 @@ async function CatalogueData() {
       name,
       slug,
       description,
+      panel_component_blurb,
       category,
       price_cad,
       turnaround_display,
