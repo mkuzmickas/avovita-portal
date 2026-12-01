@@ -6,6 +6,7 @@ import { formatCurrency } from "@/lib/utils";
 import { renderInline } from "@/lib/catalogue/renderInline";
 import { CollectionFeeQualifier } from "./CollectionFeeQualifier";
 import { PanelIncludes } from "./PanelIncludes";
+import { PanelBreakdown } from "./PanelBreakdown";
 import { useAnalytics } from "@/lib/analytics/useAnalytics";
 import { cartItemId } from "./types";
 import type { CatalogueTest, CatalogueCartItem, CartItem } from "./types";
@@ -21,6 +22,12 @@ interface TestTableProps {
   onToggleExpand: (testId: string) => void;
   /** Test ID to highlight with gold border (deep-link ?test=SKU). */
   highlightedId?: string | null;
+  /** Full live catalogue keyed by `sku.toUpperCase()`. Required for the
+   *  new panel breakdown; absent → fall back to the legacy includes
+   *  list. */
+  componentsBySku?: Map<string, CatalogueTest>;
+  /** Upper-cased SKUs currently in cart. */
+  inCartSkus?: ReadonlySet<string>;
 }
 
 /**
@@ -38,6 +45,8 @@ export function TestTable({
   expandedId,
   onToggleExpand,
   highlightedId = null,
+  componentsBySku,
+  inCartSkus,
 }: TestTableProps) {
 
   const isEmpty = tests.length === 0;
@@ -85,6 +94,8 @@ export function TestTable({
                   highlighted={highlightedId === test.id}
                   onToggle={() => onToggleExpand(test.id)}
                   onAdd={onAdd}
+                  componentsBySku={componentsBySku}
+                  inCartSkus={inCartSkus}
                 />
               </li>
             ))}
@@ -180,6 +191,8 @@ export function TestTable({
                     highlighted={highlighted}
                     onToggle={() => onToggleExpand(test.id)}
                     onAdd={onAdd}
+                    componentsBySku={componentsBySku}
+                    inCartSkus={inCartSkus}
                   />
                 );
               })
@@ -201,6 +214,8 @@ interface TestTableRowProps {
   highlighted: boolean;
   onToggle: () => void;
   onAdd: (item: CatalogueCartItem) => void;
+  componentsBySku?: Map<string, CatalogueTest>;
+  inCartSkus?: ReadonlySet<string>;
 }
 
 function TestTableRow({
@@ -211,6 +226,8 @@ function TestTableRow({
   highlighted,
   onToggle,
   onAdd,
+  componentsBySku,
+  inCartSkus,
 }: TestTableRowProps) {
   const [justAdded, setJustAdded] = useState(false);
   const { trackEvent } = useAnalytics();
@@ -224,8 +241,7 @@ function TestTableRow({
     onToggle();
   };
 
-  const handleAdd = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const addTest = () => {
     if (inCart || justAdded || !hasPrice) return;
     onAdd({
       line_type: "test" as const,
@@ -237,11 +253,17 @@ function TestTableRow({
       quantity: 1,
       collection_method: test.collection_method,
     });
+  };
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (inCart || justAdded || !hasPrice) return;
+    addTest();
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1500);
     // test_added_to_cart event is fired from CartContext.commitAdd
     // (single source of truth) so every add path counts — dropped
     // the local trackEvent here in the funnel-bug fix.
-    setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1500);
   };
 
   const showInCart = inCart || justAdded;
@@ -440,10 +462,20 @@ function TestTableRow({
                   )}
 
                   {test.panel_tests && test.panel_tests.length > 0 && (
-                    <PanelIncludes
-                      panelTests={test.panel_tests}
-                      variant="detail"
-                    />
+                    componentsBySku ? (
+                      <PanelBreakdown
+                        panel={test}
+                        componentsBySku={componentsBySku}
+                        inCartSkus={inCartSkus ?? new Set()}
+                        onAddPanel={addTest}
+                        onAddComponent={onAdd}
+                      />
+                    ) : (
+                      <PanelIncludes
+                        panelTests={test.panel_tests}
+                        variant="detail"
+                      />
+                    )
                   )}
                 </div>
 
@@ -538,6 +570,8 @@ interface TestMobileCardProps {
   highlighted: boolean;
   onToggle: () => void;
   onAdd: (item: CatalogueCartItem) => void;
+  componentsBySku?: Map<string, CatalogueTest>;
+  inCartSkus?: ReadonlySet<string>;
 }
 
 function TestMobileCard({
@@ -547,6 +581,8 @@ function TestMobileCard({
   highlighted,
   onToggle,
   onAdd,
+  componentsBySku,
+  inCartSkus,
 }: TestMobileCardProps) {
   const [justAdded, setJustAdded] = useState(false);
   const { trackEvent } = useAnalytics();
@@ -560,8 +596,7 @@ function TestMobileCard({
     onToggle();
   };
 
-  const handleAdd = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const addTest = () => {
     if (inCart || justAdded || !hasPrice) return;
     onAdd({
       line_type: "test" as const,
@@ -573,6 +608,12 @@ function TestMobileCard({
       quantity: 1,
       collection_method: test.collection_method,
     });
+  };
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (inCart || justAdded || !hasPrice) return;
+    addTest();
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
   };
@@ -766,7 +807,17 @@ function TestMobileCard({
             </a>
           )}
           {test.panel_tests && test.panel_tests.length > 0 && (
-            <PanelIncludes panelTests={test.panel_tests} variant="detail" />
+            componentsBySku ? (
+              <PanelBreakdown
+                panel={test}
+                componentsBySku={componentsBySku}
+                inCartSkus={inCartSkus ?? new Set()}
+                onAddPanel={addTest}
+                onAddComponent={onAdd}
+              />
+            ) : (
+              <PanelIncludes panelTests={test.panel_tests} variant="detail" />
+            )
           )}
         </div>
       </div>

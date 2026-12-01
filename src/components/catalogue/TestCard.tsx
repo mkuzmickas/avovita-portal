@@ -7,6 +7,7 @@ import { formatCurrency } from "@/lib/utils";
 import { renderInline } from "@/lib/catalogue/renderInline";
 import { CollectionFeeQualifier } from "./CollectionFeeQualifier";
 import { PanelIncludes } from "./PanelIncludes";
+import { PanelBreakdown } from "./PanelBreakdown";
 import type { CatalogueTest, CatalogueCartItem } from "./types";
 
 interface TestCardProps {
@@ -15,6 +16,14 @@ interface TestCardProps {
   onAdd: (item: CatalogueCartItem) => void;
   /** Controlled by parent — when true, inline details are shown. */
   expanded?: boolean;
+  /** Full live catalogue keyed by `sku.toUpperCase()` for the panel
+   *  breakdown's per-component price + Add lookup. When absent the
+   *  detail view falls back to the legacy PanelIncludes "name + code"
+   *  list — degrades gracefully for non-panel consumers. */
+  componentsBySku?: Map<string, CatalogueTest>;
+  /** Upper-cased SKUs currently in the cart, used by PanelBreakdown
+   *  to mute component "Add" buttons for already-added items. */
+  inCartSkus?: ReadonlySet<string>;
 }
 
 export function TestCard({
@@ -22,13 +31,14 @@ export function TestCard({
   inCart,
   onAdd,
   expanded = false,
+  componentsBySku,
+  inCartSkus,
 }: TestCardProps) {
   const [justAdded, setJustAdded] = useState(false);
 
   const hasPrice = test.price_cad !== null;
 
-  const handleAdd = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const addTest = () => {
     if (inCart || justAdded || !hasPrice) return;
     onAdd({
       line_type: "test" as const,
@@ -42,6 +52,11 @@ export function TestCard({
     });
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 1500);
+  };
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    addTest();
   };
 
   const showInCart = inCart || justAdded;
@@ -195,7 +210,17 @@ export function TestCard({
                 for the majority of tests where it's not actionable. */}
 
             {test.panel_tests && test.panel_tests.length > 0 && (
-              <PanelIncludes panelTests={test.panel_tests} variant="detail" />
+              componentsBySku ? (
+                <PanelBreakdown
+                  panel={test}
+                  componentsBySku={componentsBySku}
+                  inCartSkus={inCartSkus ?? new Set()}
+                  onAddPanel={addTest}
+                  onAddComponent={onAdd}
+                />
+              ) : (
+                <PanelIncludes panelTests={test.panel_tests} variant="detail" />
+              )
             )}
 
             {test.requisition_url && (

@@ -577,6 +577,31 @@ export function CatalogueClient({
   const hasFiltersActive =
     searchQuery.trim() !== "" || selectedCategory !== null || selectedLab !== null;
 
+  // ─── Panel-breakdown lookup maps ──────────────────────────────────
+  // SKU → CatalogueTest is used by PanelBreakdown to resolve each
+  // panel component's live price + description + lab. Upper-cased so
+  // casing on the panel_tests.code side (which is admin-entered) doesn't
+  // matter.
+  const componentsBySku = useMemo(() => {
+    const map = new Map<string, CatalogueTest>();
+    for (const t of allTests) {
+      if (t.sku) map.set(t.sku.toUpperCase(), t);
+    }
+    return map;
+  }, [allTests]);
+
+  // Upper-cased SKUs currently in cart — PanelBreakdown uses this to
+  // show "In cart" state on component rows that the customer has
+  // already added individually.
+  const inCartSkus = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of cart) {
+      if (c.line_type !== "test") continue;
+      if (c.sku) set.add(c.sku.toUpperCase());
+    }
+    return set;
+  }, [cart]);
+
   const clearFilters = () => {
     setSearchQuery("");
     setSelectedCategory(null);
@@ -926,6 +951,8 @@ export function CatalogueClient({
             expandedId={expandedCardId}
             onToggleExpand={toggleExpanded}
             highlightedId={highlightedTestId}
+            componentsBySku={componentsBySku}
+            inCartSkus={inCartSkus}
           />
         </section>
       </div>
