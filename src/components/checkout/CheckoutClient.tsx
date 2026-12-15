@@ -69,6 +69,18 @@ interface PersistedCheckoutState {
   orderMode?: OrderMode;
   representative?: RepresentativeBlock;
   isOutOfTown?: boolean;
+  /** Persisted so a client who accepts a quote (clears cart, lands on
+   *  /checkout, gets items + manual discount) can navigate away (to
+   *  /tests to add another test, back to /portal, log in, etc.) and
+   *  return to /checkout WITHOUT the ?quote= URL param still in place.
+   *  Without this, appliedQuoteNumber and quoteDiscountCad reset to
+   *  null / 0 on remount — the cart items are retained (CartContext
+   *  has its own localStorage) but the "Additional discount (quote
+   *  AVO-...)" line vanishes from totals, and the Step 4 → Stripe
+   *  POST omits `quote_number`, so the server never re-applies the
+   *  discount either. */
+  appliedQuoteNumber?: string | null;
+  quoteDiscountCad?: number;
 }
 
 function defaultPersons(count: number): CheckoutPerson[] {
@@ -426,6 +438,20 @@ export function CheckoutClient({
               ...parsed.representative,
             });
           }
+          // Restore the accepted quote context so navigating away from
+          // /checkout and back (without the ?quote= URL) preserves the
+          // Additional discount line AND the Step 4 → Stripe payload's
+          // quote_number — otherwise the server-side re-validation
+          // skips and the customer gets charged full price.
+          if (typeof parsed.appliedQuoteNumber === "string") {
+            setAppliedQuoteNumber(parsed.appliedQuoteNumber);
+          }
+          if (
+            typeof parsed.quoteDiscountCad === "number" &&
+            parsed.quoteDiscountCad > 0
+          ) {
+            setQuoteDiscountCad(parsed.quoteDiscountCad);
+          }
         }
       }
     } catch {
@@ -481,6 +507,8 @@ export function CheckoutClient({
         orderMode,
         representative,
         isOutOfTown,
+        appliedQuoteNumber,
+        quoteDiscountCad,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
@@ -495,6 +523,8 @@ export function CheckoutClient({
     orderMode,
     representative,
     isOutOfTown,
+    appliedQuoteNumber,
+    quoteDiscountCad,
     restored,
   ]);
 
