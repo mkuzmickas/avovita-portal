@@ -4,7 +4,6 @@ import { useState } from "react";
 import { ChevronDown, Clock, ShoppingCart, Check, FileText, Download } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { renderInline } from "@/lib/catalogue/renderInline";
-import { CollectionFeeQualifier } from "./CollectionFeeQualifier";
 import { PanelIncludes } from "./PanelIncludes";
 import { PanelBreakdown } from "./PanelBreakdown";
 import {
@@ -340,10 +339,8 @@ function TestTableRow({
             test={test}
             componentsBySku={componentsBySku}
           />
-          <CollectionFeeQualifier
-            hasPrice={hasPrice}
-            collectionMethod={test.collection_method}
-          />
+          {/* Fee qualifier removed Dec 2026 — all-inclusive pricing
+              bakes the FloLabs collection into every test price. */}
         </td>
         <td
           className="hidden sm:table-cell px-5 py-4"
@@ -509,10 +506,6 @@ function TestTableRow({
                       {hasPrice ? "CAD · " : ""}
                       {test.lab.name}
                     </p>
-                    <CollectionFeeQualifier
-                      hasPrice={hasPrice}
-                      collectionMethod={test.collection_method}
-                    />
                   </div>
                   {/* For panels, the only Add CTA lives inside the
                       savings box ("Add full panel — $699") so the
@@ -691,12 +684,7 @@ function TestMobileCard({
             componentsBySku={componentsBySku}
             variant="compact"
           />
-          <div className="mt-0.5">
-            <CollectionFeeQualifier
-              hasPrice={hasPrice}
-              collectionMethod={test.collection_method}
-            />
-          </div>
+          {/* Fee qualifier removed Dec 2026 — all-inclusive pricing. */}
         </div>
         {hasPrice ? (
           <button

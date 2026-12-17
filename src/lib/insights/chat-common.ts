@@ -110,8 +110,9 @@ export function checkDailyCap(): { ok: boolean; retryAfterSec: number } {
 // every chat request. Module-level cache with 5-minute TTL that
 // matches the Anthropic prompt-cache lifetime, so both refresh
 // together — no extra coordination needed. Kit tests are marked
-// with a trailing ` | KIT` so the model can skip the visit-fee
-// language for them (see systemPrompt.ts).
+// with a trailing ` | KIT` so the model can tell the customer they
+// don't need an in-home collection (relevant for the extended-range
+// surcharge pitch).
 const CATALOG_TTL_MS = 5 * 60 * 1000;
 let cachedCatalog: { value: string; expiresAt: number } | null = null;
 

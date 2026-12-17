@@ -462,50 +462,48 @@ export function CheckoutCartSummary({
                   </span>
                   <span>−{formatCurrency(discount.total)}</span>
                 </div>
-                <div
-                  className="flex justify-between text-sm"
-                  style={{ color: "#154D31" }}
-                >
-                  <span>Subtotal after discount</span>
-                  <span>{formatCurrency(subtotalAfterDiscount)}</span>
-                </div>
               </>
             )}
 
-            {visitFees ? (
+            {/* Additional-test discount — $85 off per paid test beyond
+                the first, Dec 2026 all-inclusive model. The first
+                test's baked-in collection cost serves every test in
+                the cart. */}
+            {totals.additionalTestDiscount > 0 && (
+              <div
+                className="flex justify-between text-sm font-medium"
+                style={{ color: "#88D45D" }}
+              >
+                <span>
+                  Multi-test savings ({testCount - 1} ×{" "}
+                  {formatCurrency(85)})
+                </span>
+                <span>−{formatCurrency(totals.additionalTestDiscount)}</span>
+              </div>
+            )}
+
+            {(discount.applies || totals.additionalTestDiscount > 0) && (
+              <div
+                className="flex justify-between text-sm"
+                style={{ color: "#154D31" }}
+              >
+                <span>Subtotal after discount</span>
+                <span>{formatCurrency(subtotalAfterDiscount)}</span>
+              </div>
+            )}
+
+            {/* Zone 2 extended-range surcharge only. Zone 1 collections
+                are already covered by the baked-in test prices, so no
+                row renders for Calgary carts. */}
+            {visitFees && visitFees.base_fee > 0 ? (
               <>
                 <div
                   className="flex justify-between text-sm"
                   style={{ color: "#154D31" }}
                 >
-                  <span>Home visit (covers 1 or 2 people)</span>
+                  <span>Extended-range surcharge</span>
                   <span>{formatCurrency(visitFees.base_fee)}</span>
                 </div>
-                {visitFees.additional_person_count > 0 &&
-                  visitFees.additional_fee_per_person > 0 && (
-                    <div
-                      className="flex justify-between text-sm"
-                      style={{ color: "#154D31" }}
-                    >
-                      <span>
-                        Additional × {visitFees.additional_person_count}
-                      </span>
-                      <span>
-                        {formatCurrency(
-                          visitFees.additional_fee_per_person *
-                            visitFees.additional_person_count
-                        )}
-                      </span>
-                    </div>
-                  )}
-                {/* "Already covered" reframe — same fact as the
-                    catalogue's "+ from $85 collection fee" qualifier,
-                    but opposite emotional weight: in the cart the
-                    fee has been decided on and adding another test
-                    doesn't repeat it. Only when the customer has
-                    exactly one test line — with 2+ the argument
-                    would be preaching to the choir. Never on
-                    kit-only carts (no visit fee to be covered). */}
                 {testCount === 1 && (
                   <p
                     className="text-xs italic mt-1 pt-1"
@@ -514,11 +512,22 @@ export function CheckoutCartSummary({
                       borderTop: "1px dashed #E5E2D4",
                     }}
                   >
-                    Your collection fee is already covered — add another
-                    test and you pay only the test price.
+                    Add another test and get $85 off — your collection
+                    fee is already included in the first test.
                   </p>
                 )}
               </>
+            ) : testCount === 1 ? (
+              <p
+                className="text-xs italic pt-1"
+                style={{
+                  color: "#2C2C2C",
+                  borderTop: "1px dashed #E5E2D4",
+                }}
+              >
+                Add another test and get $85 off — your collection fee
+                is already included in the first test.
+              </p>
             ) : !kitFee.hasKitTests || kitFee.hasPhlebotomistTests ? (
               <p
                 className="text-xs italic pt-1"

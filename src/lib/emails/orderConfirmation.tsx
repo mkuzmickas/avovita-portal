@@ -220,10 +220,14 @@ export function renderOrderConfirmationEmail(
                     : ""
                 }
                 ${
+                  // Zone 2 extended-range surcharge only. Zone 1 carts
+                  // have visitFeeTotal = 0 under the all-inclusive
+                  // model (Dec 2026) — collection is baked into the
+                  // test prices above.
                   hasPhlebotomistTests && visitFeeTotal > 0
                     ? `
                 <tr>
-                  <td style="padding: 6px 0; color: #6b7280; font-size: 13px;">Home visit fee</td>
+                  <td style="padding: 6px 0; color: #6b7280; font-size: 13px;">Extended-range surcharge</td>
                   <td style="padding: 6px 0; text-align: right; color: #111827; font-size: 13px;">${formatCurrency(visitFeeTotal)}</td>
                 </tr>`
                     : ""

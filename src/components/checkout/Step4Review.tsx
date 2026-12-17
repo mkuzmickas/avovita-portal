@@ -629,47 +629,48 @@ export function Step4Review({
             <span>{formatCurrency(subtotal)}</span>
           </div>
           {discount.applies && (
-            <>
-              <div
-                className="flex justify-between font-medium"
-                style={{ color: "#88D45D" }}
-              >
-                <span>Repeat-client discount ($20 off per test)</span>
-                <span>−{formatCurrency(discount.total)}</span>
-              </div>
-              <div
-                className="flex justify-between"
-                style={{ color: "#154D31" }}
-              >
-                <span>Subtotal after discount</span>
-                <span>{formatCurrency(subtotalAfterDiscount)}</span>
-              </div>
-            </>
+            <div
+              className="flex justify-between font-medium"
+              style={{ color: "#88D45D" }}
+            >
+              <span>Repeat-client discount ($20 off per test)</span>
+              <span>−{formatCurrency(discount.total)}</span>
+            </div>
           )}
-          <div
-            className="flex justify-between pt-2 mt-1 border-t"
-            style={{ color: "#154D31", borderColor: "#E5E2D4" }}
-          >
-            <span>Home visit (covers 1 or 2 people)</span>
-            <span>{formatCurrency(visitFees.base_fee)}</span>
-          </div>
-          {visitFees.additional_person_count > 0 &&
-            visitFees.additional_fee_per_person > 0 && (
-              <div
-                className="flex justify-between"
-                style={{ color: "#154D31" }}
-              >
-                <span>
-                  Additional people ({visitFees.additional_person_count})
-                </span>
-                <span>
-                  {formatCurrency(
-                    visitFees.additional_fee_per_person *
-                      visitFees.additional_person_count
-                  )}
-                </span>
-              </div>
-            )}
+          {/* All-inclusive multi-test savings — $85 off per paid test
+              beyond the first, Dec 2026 model. */}
+          {totals.additionalTestDiscount > 0 && (
+            <div
+              className="flex justify-between font-medium"
+              style={{ color: "#88D45D" }}
+            >
+              <span>
+                Multi-test savings ($85 off each extra test)
+              </span>
+              <span>−{formatCurrency(totals.additionalTestDiscount)}</span>
+            </div>
+          )}
+          {(discount.applies || totals.additionalTestDiscount > 0) && (
+            <div
+              className="flex justify-between"
+              style={{ color: "#154D31" }}
+            >
+              <span>Subtotal after discount</span>
+              <span>{formatCurrency(subtotalAfterDiscount)}</span>
+            </div>
+          )}
+          {/* Zone 2 extended-range surcharge only. Zone 1 collection
+              is baked into every test price under the all-inclusive
+              model, so no row renders for Calgary carts. */}
+          {visitFees.base_fee > 0 && (
+            <div
+              className="flex justify-between pt-2 mt-1 border-t"
+              style={{ color: "#154D31", borderColor: "#E5E2D4" }}
+            >
+              <span>Extended-range surcharge</span>
+              <span>{formatCurrency(visitFees.base_fee)}</span>
+            </div>
+          )}
           {customCartItems.map((c) => (
             <div
               key={c.custom_id}

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Clock, ShoppingCart, Check, ChevronDown, FileText, Download } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import { renderInline } from "@/lib/catalogue/renderInline";
-import { CollectionFeeQualifier } from "./CollectionFeeQualifier";
 import { PanelIncludes } from "./PanelIncludes";
 import { PanelBreakdown } from "./PanelBreakdown";
 import type { CatalogueTest, CatalogueCartItem } from "./types";
@@ -138,11 +137,9 @@ export function TestCard({
             <span style={{ fontSize: "18px" }}>Contact us for pricing</span>
           )}
         </p>
-        <CollectionFeeQualifier
-          hasPrice={hasPrice}
-          collectionMethod={test.collection_method}
-          className="mb-2"
-        />
+        {/* All-inclusive pricing (Dec 2026): no "+$85 collection"
+            qualifier beneath catalogue prices — the FloLabs fee is
+            baked into every test's displayed price via migration 058. */}
 
         {/* Requisition required notice */}
         {test.requisition_url && (
