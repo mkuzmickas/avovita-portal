@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { formatCurrency, slugify } from "@/lib/utils";
 import { getShortLabName } from "@/lib/labs/labDisplay";
+import { effectiveCostCad } from "@/lib/costs/collection";
 import { CopyLinkButton } from "./CopyLinkButton";
 import { createClient } from "@/lib/supabase/client";
 import { InsightsChatModal } from "@/components/catalogue/InsightsChatModal";
@@ -682,7 +683,11 @@ function TestRow({
           )}
         </td>
         <td className="px-3 py-4 whitespace-nowrap">
-          <PricingCell price={test.price_cad} cost={test.cost_cad} />
+          <PricingCell
+            price={test.price_cad}
+            cost={test.cost_cad}
+            collectionMethod={test.collection_method as "phlebotomist_draw" | "self_collected_kit" | null}
+          />
         </td>
         <td className="px-3 py-4 whitespace-nowrap">
           <StatusCell active={test.active} featured={test.featured} />
@@ -761,20 +766,31 @@ function TestRow({
 }
 
 // ─── Pricing cell (client price + cost + margin stacked) ───────────────
+//
+// Dec 2026 all-inclusive pricing: the catalogue price carries +$95 to
+// cover the FloLabs collection on the first test in a cart. For admin
+// margin math we fold the $94 FloLabs COGS into the effective cost
+// (phlebotomist tests only) so the "Margin" chip reflects the
+// single-test worst case, not the lab-cost-only figure that would
+// look rosy on a $200 catalogue price with a $37 Mayo cost.
 
 function PricingCell({
   price,
   cost,
+  collectionMethod,
 }: {
   price: number | null;
   cost: number | null;
+  collectionMethod: "phlebotomist_draw" | "self_collected_kit" | null;
 }) {
-  // All three absent → single em-dash (missing data visibility).
   if (price == null && cost == null) {
     return <span style={{ color: "#6ab04c" }}>—</span>;
   }
+  const effectiveCost = effectiveCostCad(cost, collectionMethod);
+  const includesCollection =
+    collectionMethod !== "self_collected_kit" && cost != null;
   const margin =
-    price != null && cost != null ? price - cost : null;
+    price != null && effectiveCost != null ? price - effectiveCost : null;
   const marginColor =
     margin == null
       ? "#6ab04c"
@@ -792,12 +808,24 @@ function PricingCell({
         className="text-[11px] mt-0.5"
         style={{ color: "#6ab04c" }}
       >
-        <span>Cost {cost != null ? formatCurrency(cost) : "—"}</span>
+        <span>
+          Cost{" "}
+          {effectiveCost != null ? formatCurrency(effectiveCost) : "—"}
+        </span>
         <span style={{ opacity: 0.6 }}> · </span>
         <span style={{ color: marginColor }}>
           Margin {margin != null ? formatCurrency(margin) : "—"}
         </span>
       </div>
+      {includesCollection && (
+        <div
+          className="text-[10px] mt-0.5"
+          style={{ color: "#6ab04c", opacity: 0.7 }}
+          title="Mayo wholesale plus $94 FloLabs collection — single-test worst case. Multi-test carts spread the collection across lines."
+        >
+          Lab ${(cost as number).toFixed(2)} + $94 collection
+        </div>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import {
   createServiceRoleClient,
 } from "@/lib/supabase/server";
 import { SHIP_TEMP_LABELS, type ShipTemp } from "@/lib/tests/shipTempDisplay";
+import { FLOLABS_COLLECTION_COST_CAD } from "@/lib/costs/collection";
 import type { Account } from "@/types/database";
 
 export const runtime = "nodejs";
@@ -87,7 +88,9 @@ export async function GET(_request: NextRequest) {
     "Category",
     "Lab",
     "Active",
-    "Cost CAD",
+    "Lab cost CAD",
+    "FloLabs collection CAD",
+    "Effective cost CAD",
     "Price CAD",
     "Gross profit CAD",
     "Margin %",
@@ -102,9 +105,18 @@ export async function GET(_request: NextRequest) {
 
   const body = rows.map((t) => {
     const lab = Array.isArray(t.lab) ? t.lab[0] : t.lab;
-    const cost = t.cost_cad ?? 0;
+    const labCost = t.cost_cad ?? 0;
     const price = t.price_cad ?? 0;
-    const gross = price - cost;
+    // All-inclusive pricing (Dec 2026): single-test worst case folds
+    // the $94 FloLabs collection into the effective cost. Kit tests
+    // have no phlebotomist visit so stay at labCost. Multi-test
+    // carts spread the collection and the per-test margin rises.
+    const flolabsCost =
+      t.collection_method === "self_collected_kit"
+        ? 0
+        : FLOLABS_COLLECTION_COST_CAD;
+    const effectiveCost = labCost + flolabsCost;
+    const gross = price - effectiveCost;
     const margin = price > 0 ? (gross / price) * 100 : 0;
     const shipTemp = t.ship_temp ? SHIP_TEMP_LABELS[t.ship_temp] : "";
     const collectionMethod =
@@ -119,7 +131,9 @@ export async function GET(_request: NextRequest) {
       t.category ?? "",
       lab?.name ?? "",
       t.active ? "yes" : "no",
-      cost.toFixed(2),
+      labCost.toFixed(2),
+      flolabsCost.toFixed(2),
+      effectiveCost.toFixed(2),
       price.toFixed(2),
       gross.toFixed(2),
       margin.toFixed(1),
