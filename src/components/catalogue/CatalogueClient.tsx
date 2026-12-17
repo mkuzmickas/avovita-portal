@@ -714,6 +714,32 @@ export function CatalogueClient({
           Specialized blood testing, delivered to your door in Calgary.
         </p>
 
+        {/* ─── Pricing banner ─────────────────────────────────────────
+            Dec 2026 all-inclusive pricing: every test price already
+            includes the in-home collection; extra tests in the same
+            cart save $85 each. First thing a visitor sees so the
+            price they later click doesn't read as "expensive before
+            fee". */}
+        <div
+          className="rounded-xl border px-4 py-3 mb-4 flex items-start gap-3"
+          style={{
+            backgroundColor: C.gold,
+            borderColor: C.gold,
+            color: "#0a1a0d",
+          }}
+        >
+          <Sparkles
+            className="w-5 h-5 shrink-0 mt-0.5"
+            style={{ color: "#0a1a0d" }}
+          />
+          <p className="text-sm sm:text-[15px] leading-snug">
+            <strong>All-inclusive pricing.</strong> Every test price
+            already covers your in-home collection. Add a second test
+            to the same order and{" "}
+            <strong>save $85 per additional test.</strong>
+          </p>
+        </div>
+
         {/* ─── Clean hero card ────────────────────────────────────────
             Oct 2026 redesign (Mike, GPT mockup reference): minimal
             chrome, one obvious action. "What test are you looking
