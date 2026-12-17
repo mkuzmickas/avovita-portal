@@ -84,6 +84,17 @@ export function CartBar({ cart: cartProp }: CartBarProps) {
     };
   }, [cart.length]);
 
+  // Vitality Check nudge — treatment-bucket sessions whose cart holds
+  // exactly one paid test see a persuasion card inviting them to add
+  // a second so the free test unlocks. Hook MUST be called before the
+  // cart-empty early return below — moving it after was the cause of
+  // the React error #310 ("rendered more hooks than during the previous
+  // render") when the cart transitioned from 0 → 1 test, because on the
+  // zero-cart render the hook wasn't called at all, and on the
+  // one-item render it was. The hook internally returns
+  // shouldShow: false for non-eligible carts, so this is safe.
+  const vitality = useVitalityNudge(cart);
+
   if (cart.length === 0) return null;
 
   const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -125,13 +136,8 @@ export function CartBar({ cart: cartProp }: CartBarProps) {
   const showGuestSignInNudge =
     !repeatClient.loading && !repeatClient.loggedIn;
 
-  // Vitality Check nudge — treatment-bucket sessions whose cart holds
-  // exactly one paid test see a persuasion card inviting them to add
-  // a second so the free test unlocks. Hook returns `shouldShow:
-  // false` for control-bucket, non-eligible carts, and dismissed-
-  // this-session, and handles the shown / dismissed / upgraded
-  // analytics events on its own.
-  const vitality = useVitalityNudge(cart);
+  // `vitality` is computed above the cart-empty early return — see the
+  // comment there for why.
 
   return (
     <>
