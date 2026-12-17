@@ -43,25 +43,32 @@ describe("computeQuoteTotals", () => {
 
   it("computes GST as 5% of post-discount post-fee total", () => {
     const lines = Array.from({ length: 16 }, () => ({ unit_price_cad: 273.9375 }));
-    // subtotal = 4383, multi-test discount = 16 * 20 = 320,
-    // visit fee (1 person) = 85, additional discount = 200
-    const totals = computeQuoteTotals(lines, 1, {
-      value: 200,
-      type: "amount",
-    });
+    // Dec 2026 all-inclusive model: subtotal = 4383, multi-test
+    // discount = 16 * 20 = 320 (repeat client), additional-test
+    // discount = 15 * 85 = 1275, visit fee = 0 (Zone 1 bakes the
+    // collection into test prices), manual discount = 200.
+    //  total = 4383 − 320 − 1275 + 0 + 0 − 200 = 2588.
+    //  GST 5% of 2588 = 129.40
+    const totals = computeQuoteTotals(
+      lines,
+      1,
+      { value: 200, type: "amount" },
+      [],
+      true,
+    );
     expect(totals.subtotal_cad).toBeCloseTo(4383, 2);
     expect(totals.discount_cad).toBe(320);
-    expect(totals.visit_fee_cad).toBe(85);
-    expect(totals.total_cad).toBeCloseTo(3948, 2);
-    // 5% of 3948 = 197.40
-    expect(totals.gst_cad).toBeCloseTo(197.4, 2);
+    expect(totals.visit_fee_cad).toBe(0);
+    expect(totals.total_cad).toBeCloseTo(2588, 2);
+    expect(totals.gst_cad).toBeCloseTo(129.4, 2);
   });
 
   it("produces gst_cad = 0 when the pre-tax total is 0 (empty cart)", () => {
+    // Under the all-inclusive model an empty cart has zero everything:
+    // no visit fee anymore, nothing to tax.
     const totals = computeQuoteTotals([], 1);
-    expect(totals.total_cad).toBe(85); // just the visit fee
-    // Visit fee alone is taxable too
-    expect(totals.gst_cad).toBeCloseTo(4.25, 2);
+    expect(totals.total_cad).toBe(0);
+    expect(totals.gst_cad).toBe(0);
   });
 
   it("grandTotalCad adds persisted gst_cad to pre-tax total_cad", () => {

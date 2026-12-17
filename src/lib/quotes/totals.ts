@@ -1,5 +1,6 @@
 import { computeDiscount } from "@/lib/checkout/discount";
 import { computeVisitFees } from "@/lib/checkout/visit-fees";
+import { ADDITIONAL_TEST_DISCOUNT_CAD } from "@/lib/checkout/totals";
 import { calculateGST } from "@/lib/tax/gst";
 
 export interface QuoteTotals {
@@ -85,6 +86,13 @@ export function computeQuoteTotals(
 ): QuoteTotals {
   const subtotal = lines.reduce((s, l) => s + (l.unit_price_cad ?? 0), 0);
   const discount = computeDiscount(lines.length, isRepeatClient).total;
+  // All-inclusive pricing (migration 058): tests 2+ get back $85 each
+  // so the customer isn't paying for the shared FloLabs collection
+  // more than once. Quote preview must agree with the cart-side
+  // calculator or the client sees a different total at checkout than
+  // the emailed quote promised.
+  const additionalTestDiscount =
+    Math.max(0, lines.length - 1) * ADDITIONAL_TEST_DISCOUNT_CAD;
   const visitFee = computeVisitFees(Math.max(1, personCount)).total;
   const customLinesTotal = customLines.reduce(
     (s, c) => s + (Number.isFinite(c.amount_cad) ? c.amount_cad : 0),
@@ -92,13 +100,18 @@ export function computeQuoteTotals(
   );
   const manualCad = resolveManualDiscount(
     subtotal,
-    discount,
+    discount + additionalTestDiscount,
     visitFee,
     manualDiscount
   );
   const total = Math.max(
     0,
-    subtotal - discount + visitFee + customLinesTotal - manualCad
+    subtotal -
+      discount -
+      additionalTestDiscount +
+      visitFee +
+      customLinesTotal -
+      manualCad
   );
   const gst = calculateGST(total);
   return {

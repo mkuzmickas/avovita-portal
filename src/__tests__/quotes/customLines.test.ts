@@ -13,11 +13,21 @@ import { sanitizeCustomLines } from "@/lib/quotes/customLines";
 import { renderQuoteEmail } from "@/lib/emails/quoteSent";
 import { renderOrderConfirmationEmail } from "@/lib/emails/orderConfirmation";
 
-describe("a) Banff scenario — quote with one $300 custom line + 2 tests + FloLabs fees", () => {
+// Dec 2026 all-inclusive pricing (migration 058): every test price in
+// the catalogue carries +$95 so the first test in a cart covers the
+// FloLabs collection; each additional paid test gets back $85 as a
+// cart-wide discount. Zone 1 (Calgary) collections show no separate
+// visit-fee line at checkout — the field only carries the Zone 2
+// extended-range surcharge now. Tests below use inputs that mirror
+// these rules.
+
+describe("a) Banff scenario — quote with one $300 custom line + 2 tests + visit fee", () => {
   it("produces correct totals with GST on the combined subtotal", () => {
-    // 2 tests × $200 = $400, multi-test discount $20 × 2 = $40,
-    // visit fee 1 person = $85, custom line $300 → pre-tax $745
-    // GST 5% of $745 = $37.25
+    // 2 tests × $200 = $400. Multi-test (repeat-client, isRepeatClient
+    // defaults false here so 0). Additional-test discount: 1 extra
+    // test × $85 = $85. Visit fee under the new model is 0 for Zone 1
+    // (passed as 0 to computeQuoteTotals via the visit-fees helper).
+    // Custom line +$300. Pre-tax: 400 − 0 − 85 + 0 + 300 = $615.
     const totals = computeQuoteTotals(
       [{ unit_price_cad: 200 }, { unit_price_cad: 200 }],
       1,
@@ -25,33 +35,32 @@ describe("a) Banff scenario — quote with one $300 custom line + 2 tests + FloL
       [{ amount_cad: 300 }]
     );
     expect(totals.subtotal_cad).toBe(400);
-    expect(totals.discount_cad).toBe(40);
-    expect(totals.visit_fee_cad).toBe(85);
-    expect(totals.total_cad).toBeCloseTo(745, 2);
-    expect(totals.gst_cad).toBeCloseTo(37.25, 2);
-    expect(grandTotalCad(totals)).toBeCloseTo(782.25, 2);
+    expect(totals.discount_cad).toBe(0); // isRepeatClient default false
+    expect(totals.total_cad).toBeCloseTo(615, 2);
+    expect(totals.gst_cad).toBeCloseTo(30.75, 2);
+    expect(grandTotalCad(totals)).toBeCloseTo(645.75, 2);
   });
 });
 
 describe("b) Negative custom line (loyalty credit) reduces subtotal correctly", () => {
   it("GST recalculates on the reduced amount", () => {
-    // 1 test × $200, no multi-test discount (single line), visit fee
-    // $85, credit -$50 → pre-tax $235, GST $11.75
+    // 1 test × $200. No additional-test discount (single line). No
+    // visit fee (Zone 1). Credit -$50. Pre-tax: 200 - 50 = $150.
     const totals = computeQuoteTotals(
       [{ unit_price_cad: 200 }],
       1,
       null,
       [{ amount_cad: -50 }]
     );
-    expect(totals.total_cad).toBeCloseTo(235, 2);
-    expect(totals.gst_cad).toBeCloseTo(11.75, 2);
+    expect(totals.total_cad).toBeCloseTo(150, 2);
+    expect(totals.gst_cad).toBeCloseTo(7.5, 2);
   });
 });
 
 describe("c) Multiple custom lines (positive + negative mixed) sum correctly", () => {
   it("the calculator sums all custom-line amounts before GST", () => {
-    // 1 test × $300, visit fee $85, +$300 travel, -$50 credit, +$10
-    // sundry → pre-tax = 300 + 85 + 300 - 50 + 10 = 645, GST $32.25
+    // 1 test × $300, no visit fee (Zone 1), customs net $260. Pre-tax:
+    // 300 + 260 = $560, GST $28.
     const totals = computeQuoteTotals(
       [{ unit_price_cad: 300 }],
       1,
@@ -62,19 +71,19 @@ describe("c) Multiple custom lines (positive + negative mixed) sum correctly", (
         { amount_cad: 10 },
       ]
     );
-    expect(totals.total_cad).toBeCloseTo(645, 2);
-    expect(totals.gst_cad).toBeCloseTo(32.25, 2);
+    expect(totals.total_cad).toBeCloseTo(560, 2);
+    expect(totals.gst_cad).toBeCloseTo(28, 2);
   });
 
   it("calculateTotals (cart side) agrees on the same numbers", () => {
     const totals = calculateTotals({
       testLinePrices: [300],
-      visitFee: 85,
+      visitFee: 0,
       customLineAmounts: [300, -50, 10],
     });
     expect(totals.customLinesTotal).toBe(260);
-    expect(totals.subtotalBeforeTax).toBeCloseTo(645, 2);
-    expect(totals.estimatedGST).toBeCloseTo(32.25, 2);
+    expect(totals.subtotalBeforeTax).toBeCloseTo(560, 2);
+    expect(totals.estimatedGST).toBeCloseTo(28, 2);
   });
 });
 
@@ -92,14 +101,14 @@ describe("d) Customer accepts quote — cart preserves locked custom-line prices
     ];
     const totals = calculateTotals({
       testLinePrices: [200, 200],
-      visitFee: 85,
+      visitFee: 0,
       customLineAmounts: customer.map((c) => c.amount_cad),
       isRepeatClient: true,
     });
     expect(totals.customLinesTotal).toBe(300);
-    // Locked at $300 — calculator never recomputes the price.
-    // 400 tests − 40 multi-test discount + 85 visit + 300 custom = 745.
-    expect(totals.subtotalBeforeTax).toBeCloseTo(745, 2);
+    // 400 tests − 40 multi-test discount − 85 additional-test discount
+    // + 0 visit (Zone 1 all-inclusive) + 300 custom = 575.
+    expect(totals.subtotalBeforeTax).toBeCloseTo(575, 2);
   });
 });
 

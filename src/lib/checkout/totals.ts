@@ -2,15 +2,36 @@ import { computeDiscount } from "./discount";
 import { GST_RATE, calculateGST } from "@/lib/tax/gst";
 
 /**
+ * Per-additional-test discount (Dec 2026 all-inclusive pricing model).
+ * Every active test price in the catalogue was raised by $95 via
+ * migration 058 so the first test's price covers the FloLabs $94
+ * collection fee (plus $1 margin). Each additional test in the same
+ * cart gets this discount back so the customer doesn't pay for
+ * collection twice — net captured per additional test is $10 above
+ * the pre-migration model. Applies cart-wide (same FloLabs visit =
+ * same economics, regardless of which person a test is assigned to).
+ * Does NOT apply to the Vitality Check free line, because paidTestLines
+ * already filters that out upstream.
+ */
+export const ADDITIONAL_TEST_DISCOUNT_CAD = 85;
+
+/**
  * @deprecated Use `GST_RATE` from `@/lib/tax/gst` directly. Re-exported
  * here as a soft alias during migration to the single source of truth.
  */
 export const ESTIMATED_GST_RATE = GST_RATE;
 
 export interface TotalsInput {
-  /** Sum of test prices (CAD dollars), one entry per assigned line. */
+  /** Sum of test prices (CAD dollars), one entry per assigned line.
+   *  Under the all-inclusive model each entry carries +$95 over the
+   *  pre-migration catalogue value — that uplift is what covers the
+   *  FloLabs collection cost on the first test. */
   testLinePrices: number[];
-  /** Pre-computed home-visit fee in CAD dollars. */
+  /** Out-of-town / extended-range surcharge in CAD dollars. Was the
+   *  base collection fee under the pre-Dec-2026 model; now only the
+   *  $49 extended-range line (Chestermere / Airdrie / Cochrane /
+   *  Okotoks) rides on this field. Address-dependent so it still
+   *  can't be baked into test prices. */
   visitFee: number;
   /** Supplement subtotal in CAD dollars (default 0). */
   supplementSubtotal?: number;
@@ -42,6 +63,11 @@ export interface TotalsInput {
 export interface Totals {
   testsSubtotal: number;
   multiTestDiscount: number;
+  /** $85 × (testCount − 1) under the all-inclusive model, otherwise 0.
+   *  Cart-wide: counts every paid test line regardless of person
+   *  assignment, because one FloLabs collection serves everyone at
+   *  the same appointment. */
+  additionalTestDiscount: number;
   subtotalAfterDiscount: number;
   visitFee: number;
   /** Sum of custom-line amounts (positive = charge, negative = credit).
@@ -84,7 +110,17 @@ export function calculateTotals({
     testLinePrices.length,
     isRepeatClient,
   ).total;
-  const subtotalAfterDiscount = Math.max(0, testsSubtotal - multiTestDiscount);
+  // All-inclusive model: each test beyond the first gets $85 back so
+  // the customer doesn't pay for collection twice. Cart-wide tally —
+  // one appointment, one FloLabs charge, same math regardless of
+  // which person a line is assigned to. Stacks with the repeat-client
+  // multi-test discount for logged-in returning customers.
+  const additionalTestDiscount =
+    Math.max(0, testLinePrices.length - 1) * ADDITIONAL_TEST_DISCOUNT_CAD;
+  const subtotalAfterDiscount = Math.max(
+    0,
+    testsSubtotal - multiTestDiscount - additionalTestDiscount,
+  );
 
   const customLinesTotal = customLineAmounts.reduce(
     (s, a) => s + (Number.isFinite(a) ? a : 0),
@@ -117,6 +153,7 @@ export function calculateTotals({
   return {
     testsSubtotal,
     multiTestDiscount,
+    additionalTestDiscount,
     subtotalAfterDiscount,
     visitFee,
     customLinesTotal: Math.round(customLinesTotal * 100) / 100,

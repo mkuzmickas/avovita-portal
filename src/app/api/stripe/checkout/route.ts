@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { computeDiscount } from "@/lib/checkout/discount";
+import { ADDITIONAL_TEST_DISCOUNT_CAD } from "@/lib/checkout/totals";
 import { isRepeatClient } from "@/lib/checkout/repeatClientEligibility";
 import { resolveManualDiscount } from "@/lib/quotes/totals";
 import { getGstTaxRate } from "@/lib/stripe/getGstTaxRate";
@@ -239,6 +240,16 @@ export async function POST(request: NextRequest) {
       eligibleForMultiTest,
     );
 
+    // All-inclusive pricing (Dec 2026 — migration 058): every test
+    // price carries +$95 to cover the FloLabs collection on the first
+    // test. Each additional paid test gets back $85 so the customer
+    // doesn't pay for collection twice. Cart-wide — treats every paid
+    // line equally regardless of which person it's assigned to.
+    // Excludes Vitality Check free lines since paidAssignments
+    // already filtered them out.
+    const additionalTestDiscount =
+      Math.max(0, paidAssignments.length - 1) * ADDITIONAL_TEST_DISCOUNT_CAD;
+
     // ─── Build Stripe line items ──────────────────────────────────
     type StripeLineItem = {
       price_data: {
@@ -315,12 +326,12 @@ export async function POST(request: NextRequest) {
       appliedDiscountTotal += lineReduction;
     }
 
-    // Visit fee — zone-based pricing from the collection postal code.
-    // Zone 1 (Calgary) = $85 flat for 1 or 2 people. Zone 2 (surrounding
-    // towns) = $134 flat = $85 + $49 extended-range fee. No per-additional-
-    // person charge under the Oct 2026 simplification. Unserved FSAs
-    // reject the request — the client-side gate should have blocked
-    // them, but we re-validate here as the source of truth.
+    // Zone surcharge — only Zone 2 (extended range: Airdrie, Cochrane,
+    // Okotoks, Chestermere) still carries a checkout-time fee ($49)
+    // under the all-inclusive model. Zone 1 collections are covered by
+    // the +$95 baked into every test price (migration 058). Unserved
+    // FSAs reject the request — the client-side gate should have
+    // blocked them, but we re-validate here as source of truth.
     const { classifyPostalZone } = await import("@/lib/checkout/visit-fees");
     const zone = classifyPostalZone(body.collection_address?.postal_code);
     if (zone === "unserved") {
@@ -334,41 +345,33 @@ export async function POST(request: NextRequest) {
     }
     const visitFeeBase =
       zone === "zone2"
-        ? Number(process.env.NEXT_PUBLIC_HOME_VISIT_FEE_ZONE2 ?? 134)
-        : Number(process.env.NEXT_PUBLIC_HOME_VISIT_FEE_BASE ?? 85);
-    const visitFeeAdditional = Number(
-      process.env.NEXT_PUBLIC_HOME_VISIT_FEE_ADDITIONAL ?? 0
-    );
+        ? Number(process.env.NEXT_PUBLIC_EXTENDED_RANGE_SURCHARGE_CAD ?? 49)
+        : 0;
+    const visitFeeAdditional = 0;
     const additionalCount = Math.max(0, body.persons.length - 1);
     const visitFeeTotal =
       visitFeeBase + additionalCount * visitFeeAdditional;
 
-    // The customer only supplies postal code at checkout now; FloLabs
-    // collects the full street address when they book their slot. Show
-    // the FSA (first 3 chars) as a coarse locality marker on the
-    // Stripe receipt so admin can spot the region without needing a
-    // full address string here.
-    const fsa =
-      body.collection_address.postal_code
-        .toUpperCase()
-        .replace(/\s+/g, "")
-        .slice(0, 3) || "AB";
-    const visitDescription =
-      body.persons.length === 1
-        ? `In-home specimen collection — ${fsa} area`
-        : `In-home specimen collection (${body.persons.length} people) — ${fsa} area`;
-
-    lineItems.push({
-      price_data: {
-        currency: "cad",
-        product_data: {
-          name: "FloLabs Home Visit Fee",
-          description: visitDescription,
+    // Zone 1 — no checkout line because the collection cost is baked
+    // into the test prices. Zone 2 — one line for the $49 surcharge.
+    if (visitFeeTotal > 0) {
+      const fsa =
+        body.collection_address.postal_code
+          .toUpperCase()
+          .replace(/\s+/g, "")
+          .slice(0, 3) || "AB";
+      lineItems.push({
+        price_data: {
+          currency: "cad",
+          product_data: {
+            name: "Extended-range collection surcharge",
+            description: `Outside Calgary proper — ${fsa} area`,
+          },
+          unit_amount: Math.round(visitFeeTotal * 100),
         },
-        unit_amount: Math.round(visitFeeTotal * 100),
-      },
-      quantity: 1,
-    });
+        quantity: 1,
+      });
+    }
 
     const appUrl =
       process.env.NEXT_PUBLIC_APP_URL ?? "https://portal.avovita.ca";
@@ -472,15 +475,17 @@ export async function POST(request: NextRequest) {
     );
     const rawCouponCents =
       Math.round(appliedDiscountTotal * 100) +
+      Math.round(additionalTestDiscount * 100) +
       Math.round(quoteDiscountCad * 100);
     const cappedCouponCents = Math.min(rawCouponCents, preCouponLineTotalCents);
     if (cappedCouponCents > 0) {
       // Coupon name has a 40-character ceiling in Stripe's API. Pick
       // the shortest label that still tells the customer what they
       // got, in this order of specificity:
-      //   • quote present           → "AvoVita — Quote discount"
-      //   • multi-test alone        → "AvoVita — Multi-test discount"
-      //   • fallback                → "AvoVita discount"
+      //   • quote present               → "AvoVita — Quote discount"
+      //   • multi-test alone            → "AvoVita — Multi-test discount"
+      //   • additional-test alone       → "AvoVita — Cart discount"
+      //   • fallback                    → "AvoVita discount"
       // The full breakdown lives on the coupon's metadata for our
       // records / reconciliation.
       let couponName: string;
@@ -488,6 +493,8 @@ export async function POST(request: NextRequest) {
         couponName = "AvoVita — Quote discount";
       } else if (appliedDiscountTotal > 0) {
         couponName = "AvoVita — Multi-test discount";
+      } else if (additionalTestDiscount > 0) {
+        couponName = "AvoVita — Cart discount";
       } else {
         couponName = "AvoVita discount";
       }
@@ -498,6 +505,7 @@ export async function POST(request: NextRequest) {
         name: couponName,
         metadata: {
           avovita_multi_test_discount_cad: appliedDiscountTotal.toFixed(2),
+          avovita_additional_test_discount_cad: additionalTestDiscount.toFixed(2),
           avovita_quote_discount_cad: quoteDiscountCad.toFixed(2),
           avovita_quote_number: quoteNumber || "",
         },

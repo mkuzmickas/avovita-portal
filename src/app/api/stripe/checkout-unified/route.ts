@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { stripe } from "@/lib/stripe";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { computeDiscount } from "@/lib/checkout/discount";
+import { ADDITIONAL_TEST_DISCOUNT_CAD } from "@/lib/checkout/totals";
 import { isRepeatClient } from "@/lib/checkout/repeatClientEligibility";
 import { getGstTaxRate } from "@/lib/stripe/getGstTaxRate";
 import type { PendingOrderPayload } from "@/lib/checkout/pending-order";
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
         eligibleForMultiTest,
       );
 
+      let testLineIndex = 0;
       for (const assignment of payload.test_assignments) {
         const test = testMap.get(assignment.test_id)!;
         const person = payload.persons?.[assignment.person_index];
@@ -124,41 +126,53 @@ export async function POST(request: NextRequest) {
             `Person ${assignment.person_index + 1}`
           : "Patient";
 
-        const lineReduction = testDiscount.applies
+        const repeatClientReduction = testDiscount.applies
           ? Math.min(testDiscount.per_line, Number(test.price_cad))
           : 0;
-        const effectivePrice = Number(test.price_cad) - lineReduction;
+        // All-inclusive pricing (migration 058): lines 2+ get $85 off
+        // each because the first test's +$95 uplift covers the shared
+        // FloLabs collection fee.
+        const allInclusiveReduction =
+          testLineIndex > 0 ? ADDITIONAL_TEST_DISCOUNT_CAD : 0;
+        const combinedReduction = Math.min(
+          repeatClientReduction + allInclusiveReduction,
+          Number(test.price_cad),
+        );
+        const effectivePrice = Number(test.price_cad) - combinedReduction;
+
+        const descriptionBits = [`For: ${personName}`];
+        if (combinedReduction > 0) {
+          descriptionBits.push(
+            `Discount −$${combinedReduction.toFixed(2)}`,
+          );
+        }
 
         lineItems.push({
           price_data: {
             currency: "cad",
             product_data: {
               name: test.name,
-              description: testDiscount.applies
-                ? `For: ${personName} · Multi-test discount −$${lineReduction.toFixed(2)}`
-                : `For: ${personName}`,
+              description: descriptionBits.join(" · "),
             },
             unit_amount: Math.round(effectivePrice * 100),
           },
           quantity: 1,
         });
+        testLineIndex += 1;
       }
 
-      // Visit fee (only when tests are present)
+      // Zone 2 extended-range surcharge only. Zone 1 collections are
+      // covered by the +$95 baked into every test price under the
+      // all-inclusive model.
       if (payload.visit_fees && payload.visit_fees.total > 0) {
         const city = payload.collection_address?.city ?? "Calgary";
-        const personCount = payload.persons?.length ?? 1;
-        const visitDescription =
-          personCount === 1
-            ? `In-home specimen collection — ${city}`
-            : `In-home specimen collection (${personCount} people) — ${city}`;
 
         lineItems.push({
           price_data: {
             currency: "cad",
             product_data: {
-              name: "FloLabs Home Visit Fee",
-              description: visitDescription,
+              name: "Extended-range collection surcharge",
+              description: `Outside Calgary proper — ${city}`,
             },
             unit_amount: Math.round(payload.visit_fees.total * 100),
           },

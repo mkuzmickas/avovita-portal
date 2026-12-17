@@ -4,18 +4,21 @@ export type VisitZone = "zone1" | "zone2" | "unserved";
 
 // ─── Postal-code zone classification ──────────────────────────────────────
 //
-// Pricing model (Mike, Oct 2026 — simplified):
-//   Zone 1 — Calgary proper: $85 flat, 1 OR 2 people, same visit, same address
+// Pricing model (Mike, Dec 2026 — all-inclusive):
+//   Zone 1 — Calgary proper: $0 at checkout. The FloLabs collection cost
+//            is baked into every test's catalogue price via migration
+//            058's +$95 uplift, so a Calgary cart carries no separate
+//            fee line.
 //   Zone 2 — Surrounding areas (Airdrie, Cochrane, Okotoks, Chestermere):
-//            $85 + $49 extended-range surcharge = $134 flat, still 1 or 2 people
-//   Unserved — everywhere else: block the user, show a support CTA
+//            $49 extended-range surcharge at checkout. Still rides on
+//            this module because the postal code isn't known until the
+//            customer types their collection address in Step 3.
+//   Unserved — everywhere else: block the user, show a support CTA.
 //
-// No per-additional-person charge any more. One phlebotomist, one trip,
-// one or two draws — the second person is free. 3+ people isn't a supported
-// standard flow (contact-us path from Step 1).
-//
-// The lists are based on Canada Post FSA prefixes (first three characters
-// of a postal code). Comparison is case-insensitive and ignores spaces.
+// No per-additional-person charge. One phlebotomist, one trip, one or
+// two draws — same economics as before. The $85/additional-test
+// discount in totals.ts is what accounts for the shared collection
+// across tests.
 
 const ZONE1_FSAS = new Set([
   "T1Y", "T1Z",
@@ -73,21 +76,18 @@ export function computeVisitFees(
 ): VisitFees & { zone: VisitZone; postal_code: string | null } {
   const zone = classifyPostalZone(postalCode);
 
-  const zone1Base = Number(process.env.NEXT_PUBLIC_HOME_VISIT_FEE_BASE ?? 85);
+  // Zone 1 (Calgary): the base collection is baked into every test
+  // price by migration 058 — no visit-fee line at checkout.
+  // Zone 2 (extended range): $49 surcharge is still address-dependent
+  // so it rides at checkout. Env var kept for operational override.
+  const zone1Base = 0;
   const zone2Base = Number(
-    process.env.NEXT_PUBLIC_HOME_VISIT_FEE_ZONE2 ?? 134
+    process.env.NEXT_PUBLIC_EXTENDED_RANGE_SURCHARGE_CAD ?? 49
   );
-  // Per-person surcharge is 0 under the Oct 2026 simplification. Env
-  // var kept so a future change (e.g. 3+ person groups) doesn't need
-  // a code deploy, but default is 0 and nothing in the current flow
-  // charges for the second person.
-  const additionalRate = Number(
-    process.env.NEXT_PUBLIC_HOME_VISIT_FEE_ADDITIONAL ?? 0
-  );
+  const additionalRate = 0;
 
-  // Unserved postal codes surface a zero/base fee shape — the UI still
-  // blocks Continue. Falling back to zone1 pricing here avoids NaN
-  // downstream if an old client somehow bypasses the gate.
+  // Unserved postal codes surface the zone1 shape — the UI still
+  // blocks Continue via the zone === "unserved" check.
   const base = zone === "zone2" ? zone2Base : zone1Base;
   const additionalCount = Math.max(0, personCount - 1);
   const total = base + additionalCount * additionalRate;
