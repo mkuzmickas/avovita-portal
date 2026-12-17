@@ -16,6 +16,7 @@ import {
   CheckCircle,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
+import { FLOLABS_COLLECTION_COST_CAD } from "@/lib/costs/collection";
 import {
   computeQuoteTotals,
   grandTotalCad,
@@ -244,21 +245,44 @@ export function QuoteBuilder({ initialQuote, initialLines, catalogue }: Props) {
       if (typeof c === "number") totalCost += c;
       else missing += 1;
     }
-    // Margin = test revenue − test cost − discounts. The home-visit
-    // fee is excluded because it's pass-through to FloLabs; discounts
-    // reduce the number so applying a bigger discount lowers margin.
+    // Dec 2026 all-inclusive model: the FloLabs collection cost
+    // ($94 per appointment) now flows through the test prices
+    // (migration 058 bumped every active test by +$95). AvoVita
+    // still pays FloLabs the $94, so the honest margin must net
+    // it out — otherwise the "$404 margin" chip reads $94 too high
+    // on a single-test quote. One FloLabs charge per quote (same
+    // appointment, same visit). Kit-only quotes don't incur it,
+    // but the QuoteBuilder doesn't currently carry the per-line
+    // collection_method; the default here assumes a phlebotomist
+    // visit, which matches >95% of quotes.
+    const flolabsCost =
+      lines.length > 0 ? FLOLABS_COLLECTION_COST_CAD : 0;
+    // Margin = test revenue − test cost − FloLabs cost − discounts.
+    // Discounts include multi-test ($20/line), the new $85/
+    // additional-test cart discount (from liveTotals), and any
+    // admin-entered manual discount.
     const testRevenue = liveTotals.subtotal_cad;
-    const discounts = liveTotals.discount_cad + liveManualDiscount;
-    const amount = testRevenue - totalCost - discounts;
+    const discounts =
+      liveTotals.discount_cad +
+      liveTotals.additional_test_discount_cad +
+      liveManualDiscount;
+    const amount = testRevenue - totalCost - flolabsCost - discounts;
     const netRevenue = Math.max(0, testRevenue - discounts);
     const pct =
       netRevenue > 0 ? Math.round((amount / netRevenue) * 100) : 0;
-    return { amount, pct, missing, hasAnyCost: lines.length > missing };
+    return {
+      amount,
+      pct,
+      missing,
+      hasAnyCost: lines.length > missing,
+      flolabsCost,
+    };
   }, [
     lines,
     costByTestId,
     liveTotals.subtotal_cad,
     liveTotals.discount_cad,
+    liveTotals.additional_test_discount_cad,
     liveManualDiscount,
   ]);
 

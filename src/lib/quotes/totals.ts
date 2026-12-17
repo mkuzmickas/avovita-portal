@@ -6,6 +6,11 @@ import { calculateGST } from "@/lib/tax/gst";
 export interface QuoteTotals {
   subtotal_cad: number;
   discount_cad: number;
+  /** $85 × max(0, lineCount − 1) under the Dec 2026 all-inclusive
+   *  model — the first test's price covers the shared FloLabs
+   *  collection, extras get it back. Exposed separately from
+   *  discount_cad so the QuoteBuilder margin calc can net it out. */
+  additional_test_discount_cad: number;
   visit_fee_cad: number;
   /** Pre-tax total. The grand total shown to the customer is
    *  `total_cad + gst_cad`. Custom-line amounts (sum of
@@ -117,6 +122,7 @@ export function computeQuoteTotals(
   return {
     subtotal_cad: subtotal,
     discount_cad: discount,
+    additional_test_discount_cad: additionalTestDiscount,
     visit_fee_cad: visitFee,
     total_cad: total,
     gst_cad: gst,
