@@ -17,6 +17,7 @@ import type {
 } from "@/components/catalogue/types";
 import { cartItemId } from "@/components/catalogue/types";
 import { computeDiscount } from "@/lib/checkout/discount";
+import { ADDITIONAL_TEST_DISCOUNT_CAD } from "@/lib/checkout/totals";
 import { computeKitServiceFee } from "@/lib/checkout/kit-service-fee";
 import { useRepeatClient } from "@/components/account/RepeatClientContext";
 import { useAnalytics } from "@/lib/analytics/useAnalytics";
@@ -169,6 +170,10 @@ export interface CartTotals {
   subtotal_resources: number;
   test_count: number;
   test_discount: number;
+  /** $85 × max(0, paid_test_count − 1) under the all-inclusive model.
+   *  The first test's price covers the FloLabs collection; lines 2+
+   *  get $85 back so the customer isn't paying for it again. */
+  additional_test_discount: number;
   kit_service_fee: number;
   kit_service_label: string;
   has_kit_tests: boolean;
@@ -212,11 +217,18 @@ function computeCartTotals(
   const test_count = paidTestItems.length;
   const discount = computeDiscount(test_count, isRepeatClient);
   const test_discount = discount.total;
+  // All-inclusive pricing (migration 058): the first test's baked-in
+  // collection cost serves the whole cart, so lines 2+ get $85 back
+  // each. Cart-wide tally — matches calculateTotals in totals.ts so
+  // the CartBar sticky total agrees with the Stripe checkout total.
+  const additional_test_discount =
+    Math.max(0, paidTestItems.length - 1) * ADDITIONAL_TEST_DISCOUNT_CAD;
   const kitFee = computeKitServiceFee(cart);
 
   const cart_total =
     subtotal_tests -
-    test_discount +
+    test_discount -
+    additional_test_discount +
     subtotal_supplements +
     subtotal_resources +
     kitFee.amount;
@@ -230,6 +242,7 @@ function computeCartTotals(
     subtotal_resources,
     test_count,
     test_discount,
+    additional_test_discount,
     kit_service_fee: kitFee.amount,
     kit_service_label: kitFee.label,
     has_kit_tests: kitFee.hasKitTests,
