@@ -919,9 +919,21 @@ export function QuoteBuilder({ initialQuote, initialLines, catalogue }: Props) {
                 />
                 {liveTotals.discount_cad > 0 && (
                   <SummaryRow
-                    label={`Multi-test discount (${lines.length} tests × $20)`}
+                    label={`Repeat-client discount (${lines.length} tests × $20)`}
                     value={`−${formatCurrency(liveTotals.discount_cad)}`}
                     accent="#c4973a"
+                  />
+                )}
+                {/* All-inclusive multi-test savings (Dec 2026): $85 off
+                    per test beyond the first because the first test's
+                    price covers the shared FloLabs collection. Explicit
+                    line so Mike can see it apply as he builds the
+                    quote. */}
+                {liveTotals.additional_test_discount_cad > 0 && (
+                  <SummaryRow
+                    label={`Multi-test savings (${lines.length - 1} × $85)`}
+                    value={`−${formatCurrency(liveTotals.additional_test_discount_cad)}`}
+                    accent="#88D45D"
                   />
                 )}
                 <SummaryRow
