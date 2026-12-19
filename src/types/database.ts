@@ -306,6 +306,11 @@ export interface Quote {
   status: QuoteStatus;
   subtotal_cad: number;
   discount_cad: number;
+  /** $85 × max(0, lineCount − 1) under the Dec 2026 all-inclusive model —
+   *  extras get back the shared FloLabs collection cost the first test
+   *  already paid for. Persisted (migration 059) so historical quotes
+   *  stay auditable. Defaults to 0 on legacy rows. */
+  additional_test_discount_cad: number;
   visit_fee_cad: number;
   /** Pre-tax total. Add `gst_cad` to get the grand total shown to the
    *  customer — matches the checkout totals pattern. */
