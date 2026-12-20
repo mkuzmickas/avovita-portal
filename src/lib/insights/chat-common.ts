@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
+import { ADDITIONAL_TEST_DISCOUNT_CAD } from "@/lib/checkout/totals";
 
 // ─── CORS + Origin allowlist ───────────────────────────────────────
 // Both /api/insights/chat (JSON) and /api/insights/chat/stream (SSE)
@@ -203,16 +204,32 @@ export async function buildTestCatalog(): Promise<string> {
 
       let panelExtras = "";
       if (isPanel && t.price_cad != null && t.panel_tests) {
-        let partsTotal = 0;
+        let rawPartsTotal = 0;
+        let resolvedCount = 0;
         const componentNames: string[] = [];
         for (const entry of t.panel_tests) {
           const comp = bySku.get(entry.code.toUpperCase());
           const compPrice = comp?.price_cad;
-          if (typeof compPrice === "number") partsTotal += compPrice;
+          if (typeof compPrice === "number") {
+            rawPartsTotal += compPrice;
+            resolvedCount += 1;
+          }
           componentNames.push(
             comp?.name ?? entry.name ?? entry.code,
           );
         }
+        // Honest à-la-carte math (Dec 2026 all-inclusive model): a
+        // buyer ordering the same components individually gets $85 off
+        // each test beyond the first. Quoting the raw sum here would
+        // compare the panel against a price nobody actually pays — the
+        // same Competition Act area panelSavings.ts and the avovita.ca
+        // site already fixed. See spec-ask-avovita-kb-corrections.md.
+        const multiTestDiscountOnParts =
+          Math.max(0, resolvedCount - 1) * ADDITIONAL_TEST_DISCOUNT_CAD;
+        const partsTotal = Math.max(
+          0,
+          rawPartsTotal - multiTestDiscountOnParts,
+        );
         const savings = Math.max(0, partsTotal - t.price_cad);
         const pct = partsTotal > 0 ? Math.round((savings / partsTotal) * 100) : 0;
         const includesLine = `\n  Includes: ${componentNames.join(", ")}`;
