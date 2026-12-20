@@ -172,7 +172,7 @@ export function CartBar({ cart: cartProp }: CartBarProps) {
             />
             <p
               className="text-xs sm:text-sm leading-relaxed"
-              style={{ color: "#154D31" }}
+              style={{ color: "#E8DCB8" }}
             >
               <strong style={{ color: "#C6A04B" }}>
                 {advisory.headline ?? "Important"}:
