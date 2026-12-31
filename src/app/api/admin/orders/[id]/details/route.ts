@@ -41,6 +41,7 @@ export async function GET(
     .select(
       `
       id, status, subtotal_cad, discount_cad, additional_discount_cad,
+      additional_test_discount_cad,
       home_visit_fee_cad, tax_cad, total_cad, notes,
       stripe_payment_intent_id,
       stripe_session_id, has_supplements, supplement_fulfillment,
@@ -65,7 +66,7 @@ export async function GET(
     .select(
       `
       id, line_type, test_id, supplement_id, resource_id,
-      profile_id, quantity, unit_price_cad,
+      profile_id, quantity, unit_price_cad, is_promo,
       custom_description, custom_notes,
       test:tests(name, sku, collection_method, mayo_test_ids),
       supplement:supplements(name, sku),
@@ -97,6 +98,7 @@ export async function GET(
     profile_id: string | null;
     quantity: number;
     unit_price_cad: number;
+    is_promo: boolean | null;
     test: {
       name: string;
       sku: string | null;
@@ -121,6 +123,7 @@ export async function GET(
         profile_id: l.profile_id,
         quantity: l.quantity,
         unit_price_cad: l.unit_price_cad,
+        is_promo: (l.is_promo as boolean | null) ?? false,
         custom_description: l.custom_description ?? null,
         custom_notes: l.custom_notes ?? null,
         test: normalize(l.test),
@@ -184,6 +187,7 @@ export async function GET(
           profile_id: null,
           quantity: l.quantity as number,
           unit_price_cad: l.unit_price_cad as number,
+          is_promo: false,
           custom_description:
             l.line_type === "test" || l.line_type === "supplement"
               ? null

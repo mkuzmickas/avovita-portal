@@ -562,10 +562,12 @@ export async function POST(request: NextRequest) {
       subtotal: serverSubtotal,
       discount_cad: appliedDiscountTotal,
       additional_discount_cad: additionalDiscountCad,
+      additional_test_discount_cad: additionalTestDiscount,
       total:
         serverSubtotal -
         appliedDiscountTotal -
-        additionalDiscountCad +
+        additionalDiscountCad -
+        additionalTestDiscount +
         visitFeeTotal,
       org_id: resolvedOrgId,
       src:

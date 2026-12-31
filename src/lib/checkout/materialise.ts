@@ -69,6 +69,15 @@ export interface OrderMetadataPayload {
    * pre-fix sessions still in flight.
    */
   additional_discount_cad?: number;
+  /**
+   * Dec 2026 all-inclusive $85-per-additional-test saving. Equal to
+   * max(0, paid_test_count − 1) × 85. Rides through the Stripe coupon
+   * `amount_off` alongside the multi-test / quote discount, but is
+   * persisted separately so admin rows can render the deduction as
+   * its own line. Optional for back-compat with pre-migration
+   * sessions still in flight.
+   */
+  additional_test_discount_cad?: number;
   total: number;
   /** Tagged organization (white-label partner) the order was placed via. */
   org_id?: string | null;

@@ -558,6 +558,12 @@ async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
     // from `discount_cad` (which is only the per-line multi-test
     // discount) so the invoice PDF can display them as their own row.
     additional_discount_cad: payload.additional_discount_cad ?? 0,
+    // Dec 2026 all-inclusive $85-per-additional-test saving. Rides
+    // through the Stripe coupon amount_off so session.amount_total
+    // already nets it out, but the orders row needs its own column
+    // so admin surfaces can render the line (otherwise subtotal + GST
+    // ≠ total and the deduction looks missing).
+    additional_test_discount_cad: payload.additional_test_discount_cad ?? 0,
     home_visit_fee_cad: payload.visit_fees.total,
     // Stripe Tax (automatic_tax: true on the Checkout Session) computes
     // GST and adds it to the customer total. Persist the authoritative

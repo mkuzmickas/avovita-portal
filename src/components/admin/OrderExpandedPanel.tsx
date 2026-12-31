@@ -22,6 +22,11 @@ interface OrderLine {
   profile_id: string | null;
   quantity: number;
   unit_price_cad: number;
+  /** True when this line is the Vitality Check free single-test
+   *  promo. Excluded from the multi-test savings count — a $0 line
+   *  doesn't cover any collection cost, so it shouldn't earn the
+   *  per-additional-test deduction on something else. */
+  is_promo: boolean | null;
   /** Set when line_type='custom' — admin-entered description (also the
    *  customer-facing label, mirrored on Stripe). */
   custom_description: string | null;
@@ -58,6 +63,7 @@ interface OrderDetails {
     subtotal_cad: number | null;
     discount_cad: number | null;
     additional_discount_cad: number | null;
+    additional_test_discount_cad: number | null;
     home_visit_fee_cad: number | null;
     tax_cad: number | null;
     total_cad: number | null;
@@ -172,6 +178,11 @@ export function OrderExpandedPanel({ orderId }: { orderId: string }) {
       ? linesRawSubtotal
       : (order.subtotal_cad ?? 0);
   const discount = order.discount_cad ?? 0;
+  // Dec 2026 all-inclusive $85-per-additional-test saving. Persisted
+  // on orders.additional_test_discount_cad (migration 061). Legacy
+  // orders predate the column and read as 0, which keeps their
+  // Fees & Adjustments layout identical to before.
+  const additionalTestDiscount = order.additional_test_discount_cad ?? 0;
   // Quote/promo additional discount, applied as a Stripe amount_off
   // coupon at checkout time. Migration 027 introduced the column;
   // pre-fix orders have 0 here.
@@ -204,6 +215,7 @@ export function OrderExpandedPanel({ orderId }: { orderId: string }) {
   const subtotalBeforeTax =
     linesSubtotal -
     discount -
+    additionalTestDiscount -
     additionalDiscount +
     homeVisitFee +
     suppShipping +
@@ -461,13 +473,32 @@ export function OrderExpandedPanel({ orderId }: { orderId: string }) {
               <span>{formatCurrency(kitServiceFee)}</span>
             </div>
           )}
+          {additionalTestDiscount > 0 && (
+            <div
+              className="flex justify-between font-medium"
+              style={{ color: "#8dc63f" }}
+            >
+              <span>
+                Multi-test savings
+                {(() => {
+                  const paidTests = lines.filter(
+                    (l) => l.line_type === "test" && !l.is_promo,
+                  ).length;
+                  return paidTests >= 2
+                    ? ` (${paidTests - 1} × $85 off additional tests)`
+                    : "";
+                })()}
+              </span>
+              <span>−{formatCurrency(additionalTestDiscount)}</span>
+            </div>
+          )}
           {discount > 0 && (
             <div
               className="flex justify-between font-medium"
               style={{ color: "#8dc63f" }}
             >
               <span>
-                Multi-test discount
+                Returning-client credit
                 {lines.filter((l) => l.line_type === "test").length >= 2
                   ? ` (${lines.filter((l) => l.line_type === "test").length} tests × $20 off)`
                   : ""}
