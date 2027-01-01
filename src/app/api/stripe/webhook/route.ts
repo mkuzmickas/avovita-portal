@@ -1480,6 +1480,44 @@ async function handleInvoicePaid(stripeInvoice: Stripe.Invoice) {
     }
   }
 
+  // Rematch any FloLabs booking confirmations that arrived BEFORE the
+  // invoice was paid. The classic manual-invoice pattern is: client
+  // books on Acuity → FloLabs forwards the confirmation → Jenna bills
+  // in Stripe days later → invoice gets paid. The matcher ran at
+  // FloLabs-ingest time when the orders row didn't exist yet, so the
+  // booking_event landed in needs_review/no_match with a 0-score
+  // candidate list. Now that we've just created the orders row (or
+  // the parent order is updated on an amendment), stuck events for
+  // the same email can suddenly auto-assign on a 100pt email match.
+  // Non-blocking — matcher failures must not fail the webhook.
+  try {
+    const { data: acct } = await supabase
+      .from("accounts")
+      .select("email")
+      .eq("id", row.account_id)
+      .maybeSingle();
+    const email = (acct as { email: string | null } | null)?.email ?? null;
+    if (email) {
+      const { rematchBookingEventsForEmail } = await import(
+        "@/lib/calendar/rematch-booking-event"
+      );
+      const results = await rematchBookingEventsForEmail(supabase, email);
+      const flipped = results.filter(
+        (r) => r.result.resolution === "auto_assigned",
+      );
+      if (flipped.length > 0) {
+        console.log(
+          `[stripe-webhook] invoice ${row.invoice_number}: auto-assigned ${flipped.length} stuck FloLabs booking_event(s) for ${email}`,
+        );
+      }
+    }
+  } catch (err) {
+    console.error(
+      `[stripe-webhook] booking rematch after ${row.invoice_number} paid failed:`,
+      err,
+    );
+  }
+
   // Audit log.
   await supabase
     .from("analytics_events")
