@@ -109,6 +109,11 @@ const BUSINESS_EXCLUDED_SUPPLIERS: RegExp[] = [
   /form\s*dr/i,
   /\bexpo\b/i,
   /mothermind/i,
+  // Vehicle purchases — capital assets, not operating expense. The $20K
+  // Nov 2026 Northland VW line was tanking the monthly-trend chart
+  // (-$28K Nov against ~$3K/mo otherwise).
+  /northland\s+volkswagen/i,
+  /\bvolkswagen\b/i,
 ];
 
 // Vendors whose spend is amortised across 12 months instead of landing
