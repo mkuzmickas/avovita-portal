@@ -134,7 +134,10 @@ export function ConsultsClient() {
       >
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-semibold">
+            <h1
+              className="text-2xl sm:text-3xl font-semibold"
+              style={{ color: C.gold }}
+            >
               Book a Consult or OligoScan
             </h1>
             <p className="text-sm mt-1" style={{ color: "rgba(255,255,255,0.7)" }}>
