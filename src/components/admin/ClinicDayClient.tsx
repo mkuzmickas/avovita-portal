@@ -196,6 +196,18 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
                 Today
               </Link>
             )}
+            <Link
+              href="/admin/clinic/availability"
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-sm transition-colors"
+              style={{
+                borderColor: "#2d6b35",
+                color: "#e8d5a3",
+                backgroundColor: "transparent",
+              }}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              Availability
+            </Link>
           </div>
         </div>
 
