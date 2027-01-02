@@ -49,6 +49,10 @@ export function ConsultsClient() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [smsOptIn, setSmsOptIn] = useState(true);
+  // null = unanswered, true = existing, false = new. Controls the copy
+  // shown on the details step; backend already dedupes by email so
+  // this is an expectation-setter, not a routing decision.
+  const [isExistingClient, setIsExistingClient] = useState<boolean | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -188,11 +192,13 @@ export function ConsultsClient() {
             phone={phone}
             smsOptIn={smsOptIn}
             delivery={product.delivery}
+            isExistingClient={isExistingClient}
             onFirst={setFirstName}
             onLast={setLastName}
             onEmail={setEmail}
             onPhone={setPhone}
             onSmsOptIn={setSmsOptIn}
+            onIsExistingClient={setIsExistingClient}
             onBack={() => setStep(2)}
             onSubmit={handleSubmit}
             submitting={submitting}
@@ -556,11 +562,13 @@ function DetailsStep({
   phone,
   smsOptIn,
   delivery,
+  isExistingClient,
   onFirst,
   onLast,
   onEmail,
   onPhone,
   onSmsOptIn,
+  onIsExistingClient,
   onBack,
   onSubmit,
   submitting,
@@ -576,11 +584,13 @@ function DetailsStep({
   phone: string;
   smsOptIn: boolean;
   delivery: "in_person" | "virtual";
+  isExistingClient: boolean | null;
   onFirst: (v: string) => void;
   onLast: (v: string) => void;
   onEmail: (v: string) => void;
   onPhone: (v: string) => void;
   onSmsOptIn: (v: boolean) => void;
+  onIsExistingClient: (v: boolean) => void;
   onBack: () => void;
   onSubmit: () => void;
   submitting: boolean;
@@ -596,6 +606,60 @@ function DetailsStep({
         <h3 className="font-semibold text-lg" style={{ color: C.forest }}>
           Your details
         </h3>
+
+        <div>
+          <div
+            className="text-xs font-medium mb-1.5"
+            style={{ color: C.textMuted }}
+          >
+            Have you booked with AvoVita before?
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => onIsExistingClient(false)}
+              className="flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+              style={{
+                backgroundColor:
+                  isExistingClient === false ? C.deepGreen : C.white,
+                color: isExistingClient === false ? C.white : C.forest,
+                border: `1.5px solid ${isExistingClient === false ? C.deepGreen : C.border}`,
+              }}
+            >
+              New to AvoVita
+            </button>
+            <button
+              type="button"
+              onClick={() => onIsExistingClient(true)}
+              className="flex-1 px-3 py-2 rounded-lg text-sm font-medium transition-colors"
+              style={{
+                backgroundColor:
+                  isExistingClient === true ? C.deepGreen : C.white,
+                color: isExistingClient === true ? C.white : C.forest,
+                border: `1.5px solid ${isExistingClient === true ? C.deepGreen : C.border}`,
+              }}
+            >
+              I already have an account
+            </button>
+          </div>
+          {isExistingClient === true && (
+            <p
+              className="text-xs mt-2"
+              style={{ color: C.textMuted }}
+            >
+              Use the email your existing AvoVita account is on — this
+              booking will link to that account automatically. You can
+              log in at{" "}
+              <a
+                href="/login"
+                style={{ color: C.deepGreen, fontWeight: 500 }}
+              >
+                portal.avovita.ca/login
+              </a>{" "}
+              afterwards to see everything in one place.
+            </p>
+          )}
+        </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <LabeledField label="First name">

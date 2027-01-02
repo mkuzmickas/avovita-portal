@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChevronLeft,
@@ -818,6 +818,25 @@ function formatTimeLocal(iso: string): string {
 
 // ─── Appointment side panel ───────────────────────────────────────────
 
+type ClientSummary = {
+  account: {
+    id: string;
+    email: string | null;
+    admin_notes: string | null;
+  };
+  orders: Array<{
+    id: string;
+    short_id: string;
+    created_at: string;
+    appointment_at: string | null;
+    collection_mode: string | null;
+    order_type: string | null;
+    status: string;
+    total_cad: number;
+    lines: Array<{ sku: string | null; test_name: string | null }>;
+  }>;
+};
+
 function AppointmentPanel({
   appt,
   onClose,
@@ -839,6 +858,27 @@ function AppointmentPanel({
     minute: "2-digit",
     hour12: true,
   }).format(new Date(appt.appointment_at));
+
+  const accountId = appt.account?.id ?? null;
+  const [summary, setSummary] = useState<ClientSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  useEffect(() => {
+    if (!accountId) return;
+    let cancelled = false;
+    setSummaryLoading(true);
+    fetch(`/api/admin/clients/${accountId}/summary`)
+      .then((r) => r.json())
+      .then((j) => {
+        if (!cancelled && !j?.error) setSummary(j as ClientSummary);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setSummaryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId]);
   return (
     <div
       className="rounded-xl border overflow-hidden"
@@ -918,18 +958,14 @@ function AppointmentPanel({
             </div>
           )}
         </div>
-        <div
-          className="rounded-lg border p-3"
-          style={{ backgroundColor: "#1a3d22", borderColor: "#2d6b35" }}
-        >
-          <div className="text-xs mb-1" style={{ color: "#6ab04c" }}>
-            Tests on this appointment ({appt.test_summaries.length})
-          </div>
-          {appt.test_summaries.length === 0 ? (
-            <div className="text-xs italic" style={{ color: "#8dc63f" }}>
-              No tests yet. Add some before checkout.
+        {appt.test_summaries.length > 0 && (
+          <div
+            className="rounded-lg border p-3"
+            style={{ backgroundColor: "#1a3d22", borderColor: "#2d6b35" }}
+          >
+            <div className="text-xs mb-1" style={{ color: "#6ab04c" }}>
+              Tests on this appointment ({appt.test_summaries.length})
             </div>
-          ) : (
             <div className="flex flex-wrap gap-1">
               {appt.test_summaries.map((t, i) => (
                 <span
@@ -945,8 +981,30 @@ function AppointmentPanel({
                 </span>
               ))}
             </div>
-          )}
-        </div>
+          </div>
+        )}
+
+        {accountId && (
+          <ClientHistorySection
+            currentOrderId={appt.id}
+            summary={summary}
+            loading={summaryLoading}
+          />
+        )}
+
+        {accountId && (
+          <AdminNotesSection
+            accountId={accountId}
+            initialNotes={summary?.account?.admin_notes ?? null}
+            onSaved={(next) =>
+              setSummary((prev) =>
+                prev
+                  ? { ...prev, account: { ...prev.account, admin_notes: next } }
+                  : prev,
+              )
+            }
+          />
+        )}
         <div
           className="flex items-center justify-between text-xs"
           style={{ color: "#e8d5a3" }}
@@ -1042,6 +1100,217 @@ function AppointmentPanel({
           Charge card (Phase 2)
         </button>
       </div>
+    </div>
+  );
+}
+
+// ─── Client history section (in the side panel) ──────────────────────
+
+function ClientHistorySection({
+  currentOrderId,
+  summary,
+  loading,
+}: {
+  currentOrderId: string;
+  summary: ClientSummary | null;
+  loading: boolean;
+}) {
+  // Past orders = everything except the one currently selected,
+  // most-recent first. We show up to 10 — plenty for a consult day.
+  const past = (summary?.orders ?? [])
+    .filter((o) => o.id !== currentOrderId)
+    .slice(0, 10);
+
+  return (
+    <div
+      className="rounded-lg border p-3"
+      style={{ backgroundColor: "#1a3d22", borderColor: "#2d6b35" }}
+    >
+      <div className="text-xs mb-2" style={{ color: "#6ab04c" }}>
+        Client history{past.length > 0 && ` (${past.length})`}
+      </div>
+      {loading && (
+        <div className="text-xs italic" style={{ color: "#8dc63f" }}>
+          Loading…
+        </div>
+      )}
+      {!loading && past.length === 0 && (
+        <div className="text-xs italic" style={{ color: "#8dc63f" }}>
+          First time — no prior orders on file.
+        </div>
+      )}
+      {!loading && past.length > 0 && (
+        <div className="space-y-1.5">
+          {past.map((o) => (
+            <HistoryRow key={o.id} order={o} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HistoryRow({
+  order,
+}: {
+  order: ClientSummary["orders"][number];
+}) {
+  const when = order.appointment_at ?? order.created_at;
+  const dateLabel = new Date(when).toLocaleDateString("en-CA", {
+    timeZone: "America/Edmonton",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  const typeLabel = (() => {
+    if (order.order_type === "consult") {
+      if (order.collection_mode === "oligoscan") return "OligoScan + Consult";
+      if (order.collection_mode === "consult_virtual") return "Virtual consult";
+      return "Consult";
+    }
+    if (order.order_type === "products") return "Products";
+    return "Tests";
+  })();
+
+  const summaries = order.lines
+    .map((l) => l.sku ?? l.test_name)
+    .filter((v): v is string => !!v)
+    .slice(0, 4);
+
+  return (
+    <div
+      className="rounded px-2 py-1.5 text-xs"
+      style={{
+        backgroundColor: "rgba(9,40,25,0.4)",
+        border: "1px solid rgba(45,107,53,0.5)",
+      }}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className="font-mono"
+          style={{ color: "#e8d5a3", fontWeight: 600 }}
+        >
+          {dateLabel}
+        </span>
+        <span style={{ color: "#8dc63f" }}>{typeLabel}</span>
+      </div>
+      {summaries.length > 0 && (
+        <div
+          className="mt-0.5 font-mono text-[11px] truncate"
+          style={{ color: "#c4973a" }}
+        >
+          {summaries.join(", ")}
+          {order.lines.length > summaries.length && ` +${order.lines.length - summaries.length}`}
+        </div>
+      )}
+      <div
+        className="text-[10px] mt-0.5 flex justify-between"
+        style={{ color: "#6ab04c" }}
+      >
+        <span>#{order.short_id}</span>
+        <span>{formatCurrency(order.total_cad)}</span>
+      </div>
+    </div>
+  );
+}
+
+// ─── Admin-only notes ────────────────────────────────────────────────
+
+function AdminNotesSection({
+  accountId,
+  initialNotes,
+  onSaved,
+}: {
+  accountId: string;
+  initialNotes: string | null;
+  onSaved: (next: string | null) => void;
+}) {
+  const [text, setText] = useState<string>(initialNotes ?? "");
+  const [savedText, setSavedText] = useState<string>(initialNotes ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Sync when a new client is selected / fetch finishes.
+  useEffect(() => {
+    setText(initialNotes ?? "");
+    setSavedText(initialNotes ?? "");
+  }, [initialNotes, accountId]);
+
+  const dirty = text !== savedText;
+
+  const save = async () => {
+    if (!dirty) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const r = await fetch(
+        `/api/admin/clients/${accountId}/admin-notes`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ admin_notes: text }),
+        },
+      );
+      const j = await r.json();
+      if (!r.ok) throw new Error(j?.error || `HTTP ${r.status}`);
+      const next = (j.admin_notes as string | null) ?? null;
+      setSavedText(next ?? "");
+      onSaved(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="rounded-lg border p-3"
+      style={{
+        backgroundColor: "rgba(196,151,58,0.08)",
+        borderColor: "#c4973a",
+      }}
+    >
+      <div
+        className="flex items-center justify-between gap-2 mb-1.5"
+      >
+        <div
+          className="text-xs font-bold uppercase tracking-wider"
+          style={{ color: "#c4973a", letterSpacing: "0.08em" }}
+        >
+          Jenna notes · private
+        </div>
+        {dirty && (
+          <button
+            type="button"
+            onClick={save}
+            disabled={saving}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold"
+            style={{ backgroundColor: "#c4973a", color: "#0a1a0d" }}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        )}
+      </div>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        placeholder="Notes only visible to Jenna + Mike. Supplement responses, reschedule patterns, anything worth remembering next visit."
+        rows={4}
+        className="w-full px-2 py-1.5 rounded text-xs font-mono resize-none"
+        style={{
+          backgroundColor: "#0a1a0d",
+          border: "1px solid #2d6b35",
+          color: "#e8d5a3",
+        }}
+      />
+      {error && (
+        <div className="text-[10px] mt-1" style={{ color: "#e05252" }}>
+          {error}
+        </div>
+      )}
     </div>
   );
 }

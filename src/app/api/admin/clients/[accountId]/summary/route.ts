@@ -27,6 +27,7 @@ export interface ClientSummaryResponse {
     waiver_signed_name: string | null;
     is_representative: boolean;
     created_at: string;
+    admin_notes: string | null;
   };
   primary_profile: {
     first_name: string | null;
@@ -44,6 +45,9 @@ export interface ClientSummaryResponse {
     short_id: string;
     created_at: string;
     appointment_date: string | null;
+    appointment_at: string | null;
+    collection_mode: string | null;
+    order_type: string | null;
     status: string;
     total_cad: number;
     /** Vitality Check promo outcome. NULL = pre-feature order. */
@@ -90,7 +94,9 @@ export async function GET(
   // 1. Account row.
   const { data: acc } = await service
     .from("accounts")
-    .select("id, email, waiver_signed_name, is_representative, created_at")
+    .select(
+      "id, email, waiver_signed_name, is_representative, created_at, admin_notes",
+    )
     .eq("id", accountId)
     .single();
   if (!acc) {
@@ -112,7 +118,8 @@ export async function GET(
     .from("orders")
     .select(
       `
-      id, created_at, appointment_date, status, total_cad, vitality_check_outcome,
+      id, created_at, appointment_date, appointment_at, collection_mode, order_type,
+      status, total_cad, vitality_check_outcome,
       order_lines (
         quantity, unit_price_cad,
         test:tests ( sku, name )
@@ -126,6 +133,9 @@ export async function GET(
     id: string;
     created_at: string;
     appointment_date: string | null;
+    appointment_at: string | null;
+    collection_mode: string | null;
+    order_type: string | null;
     status: string;
     total_cad: number | null;
     vitality_check_outcome:
@@ -145,6 +155,9 @@ export async function GET(
     short_id: o.id.slice(0, 8).toUpperCase(),
     created_at: o.created_at,
     appointment_date: o.appointment_date,
+    appointment_at: o.appointment_at,
+    collection_mode: o.collection_mode,
+    order_type: o.order_type,
     status: o.status,
     total_cad: Number(o.total_cad ?? 0),
     vitality_check_outcome: o.vitality_check_outcome ?? null,
@@ -163,6 +176,7 @@ export async function GET(
       waiver_signed_name: (acc.waiver_signed_name as string | null) ?? null,
       is_representative: Boolean(acc.is_representative),
       created_at: acc.created_at as string,
+      admin_notes: (acc.admin_notes as string | null) ?? null,
     },
     primary_profile: profileRow
       ? {
