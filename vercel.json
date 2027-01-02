@@ -19,6 +19,10 @@
     {
       "path": "/api/cron/backfill-stripe-fees",
       "schedule": "30 8 * * *"
+    },
+    {
+      "path": "/api/cron/consult-reminders",
+      "schedule": "*/15 * * * *"
     }
   ],
   "functions": {
