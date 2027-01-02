@@ -24,7 +24,7 @@ export default async function NewClinicAppointmentPage({
             '"Playfair Display", "Cormorant Garamond", Georgia, serif',
         }}
       >
-        New clinic appointment
+        New consult appointment
       </h1>
       <p style={{ color: "#e8d5a3", fontSize: 14 }}>
         Phase 2 — client picker, test picker, and card charge land here.
@@ -47,7 +47,7 @@ export default async function NewClinicAppointmentPage({
             textDecoration: "underline",
           }}
         >
-          ← Back to clinic day
+          ← Back to Jenna Consults
         </Link>
       </div>
     </div>

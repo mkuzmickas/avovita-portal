@@ -186,11 +186,11 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
                   '"Playfair Display", "Cormorant Garamond", Georgia, serif',
               }}
             >
-              Clinic <span style={{ color: "#c4973a" }}>Day</span>
+              Jenna <span style={{ color: "#c4973a" }}>Consults</span>
             </h1>
             <p className="mt-1 text-sm" style={{ color: "#8dc63f" }}>
-              In-clinic Tuesday appointments · 15-minute lanes · admin pilot
-              (not customer-facing yet).
+              Consult + OligoScan appointments · 15-minute lanes ·
+              Tue &amp; Thu to 14:30.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -722,7 +722,7 @@ function QuickActionsCard({ dateIso }: { dateIso: string }) {
           backgroundColor: "#1a3d22",
         }}
       >
-        Clinic day actions
+        Day actions
       </div>
       <div className="px-4 py-4 space-y-2">
         <p className="text-xs" style={{ color: "#8dc63f" }}>

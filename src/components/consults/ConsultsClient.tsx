@@ -320,6 +320,32 @@ function ProductPicker({
         })}
       </div>
 
+      <div
+        className="mt-6 rounded-xl p-4 flex items-start gap-3"
+        style={{
+          backgroundColor: "#F4EFDF",
+          border: `1px solid ${C.gold}`,
+        }}
+      >
+        <Sparkles
+          className="w-4 h-4 mt-0.5 shrink-0"
+          style={{ color: C.deepGreen }}
+        />
+        <p className="text-sm" style={{ color: C.forest }}>
+          <span className="font-semibold">Want to add blood work?</span>{" "}
+          Bundling lab testing with a consult or OligoScan needs a
+          custom schedule — lab specimens have their own day-of-week
+          constraints. Email{" "}
+          <a
+            href="mailto:jenna@avovita.ca"
+            style={{ color: C.deepGreen, fontWeight: 600 }}
+          >
+            jenna@avovita.ca
+          </a>{" "}
+          and she&rsquo;ll build a single appointment around both.
+        </p>
+      </div>
+
       <div className="mt-6 flex justify-end">
         <button
           onClick={onContinue}
