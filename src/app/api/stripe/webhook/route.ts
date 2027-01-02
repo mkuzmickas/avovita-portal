@@ -1314,26 +1314,73 @@ async function handleConsultCheckoutComplete(session: Stripe.Checkout.Session) {
   const taxCents = session.total_details?.amount_tax ?? 0;
   const subtotalCents = amountTotalCents - taxCents;
 
-  const { error: orderErr } = await supabase.from("orders").insert({
-    account_id: guest.accountId,
-    stripe_session_id: session.id,
-    stripe_payment_intent_id:
-      typeof session.payment_intent === "string"
-        ? session.payment_intent
-        : (session.payment_intent?.id ?? null),
-    status: "complete",
-    order_type: "consult",
-    collection_mode: productSlug,
-    appointment_at: appointmentAt,
-    appointment_end_at: appointmentEndAt,
-    subtotal_cad: subtotalCents / 100,
-    tax_cad: taxCents / 100,
-    total_cad: amountTotalCents / 100,
-    sms_reminders_opted_in: smsOptIn,
-  });
+  // ─── Zoom meeting creation (virtual consults only) ───────────────
+  // Runs before the order insert so the join URL lands on the row
+  // in a single write. Soft-fails — a Zoom outage shouldn't break
+  // checkout; the order still lands and Jenna can send a link by hand.
+  let zoomMeetingId: string | null = null;
+  let zoomJoinUrl: string | null = null;
+  let zoomStartUrl: string | null = null;
+  if (productSlug === "consult_virtual") {
+    const { hasZoomCredentials, createZoomMeeting } = await import(
+      "@/lib/zoom/client"
+    );
+    if (hasZoomCredentials()) {
+      try {
+        const durationMin = Math.round(
+          (new Date(appointmentEndAt).getTime() -
+            new Date(appointmentAt).getTime()) /
+            60_000,
+        );
+        const clientDisplayName =
+          [firstName, lastName].filter(Boolean).join(" ").trim() ||
+          clientEmail;
+        const meeting = await createZoomMeeting({
+          topic: `AvoVita Consult — ${clientDisplayName}`,
+          startTime: appointmentAt,
+          durationMinutes: durationMin,
+          agenda:
+            "AvoVita virtual consult with Jenna. No Zoom account needed to join.",
+        });
+        zoomMeetingId = meeting.meeting_id;
+        zoomJoinUrl = meeting.join_url;
+        zoomStartUrl = meeting.start_url;
+      } catch (zoomErr) {
+        console.error("[consult-webhook] Zoom create failed", zoomErr);
+        // fall through to "link to follow" copy in the email
+      }
+    }
+  }
 
-  if (orderErr) {
-    throw new Error(`consult order insert failed: ${orderErr.message}`);
+  const { data: orderRow, error: orderErr } = await supabase
+    .from("orders")
+    .insert({
+      account_id: guest.accountId,
+      stripe_session_id: session.id,
+      stripe_payment_intent_id:
+        typeof session.payment_intent === "string"
+          ? session.payment_intent
+          : (session.payment_intent?.id ?? null),
+      status: "complete",
+      order_type: "consult",
+      collection_mode: productSlug,
+      appointment_at: appointmentAt,
+      appointment_end_at: appointmentEndAt,
+      subtotal_cad: subtotalCents / 100,
+      tax_cad: taxCents / 100,
+      total_cad: amountTotalCents / 100,
+      sms_reminders_opted_in: smsOptIn,
+      zoom_meeting_id: zoomMeetingId,
+      zoom_join_url: zoomJoinUrl,
+      zoom_start_url: zoomStartUrl,
+    })
+    .select("id")
+    .single();
+
+  if (orderErr || !orderRow) {
+    throw new Error(
+      `consult order insert failed: ${orderErr?.message ?? "no row returned"}`,
+    );
   }
 
   // Consume the hold so /api/consults/availability stops treating its
@@ -1346,10 +1393,99 @@ async function handleConsultCheckoutComplete(session: Stripe.Checkout.Session) {
       .eq("id", holdId);
   }
 
-  // PR 3 hooks here: Zoom meeting creation + client confirmation
-  // email + Jenna notification. Keeping this function focused on the
-  // data-layer work so the PR-1 smoke test can exercise the order
-  // materialisation independently.
+  // ─── Emails ─────────────────────────────────────────────────────
+  // Both emails are best-effort: we log failures and keep going. The
+  // order + Zoom link are already persisted, so Jenna can re-send
+  // manually from the admin view if Resend misbehaves.
+  try {
+    const {
+      renderClientConsultConfirmation,
+      clientConsultConfirmationSubject,
+      renderJennaConsultNotification,
+      jennaConsultNotificationSubject,
+    } = await import("@/lib/emails/consultConfirmation");
+    const { CONSULT_PRODUCTS } = await import("@/lib/consults/products");
+
+    const product =
+      CONSULT_PRODUCTS[productSlug as keyof typeof CONSULT_PRODUCTS];
+    const delivery: "in_person" | "virtual" =
+      product?.delivery ?? (productSlug === "consult_virtual" ? "virtual" : "in_person");
+    const totalCad = amountTotalCents / 100;
+    const gstCad = taxCents / 100;
+    const clientName =
+      [firstName, lastName].filter(Boolean).join(" ").trim() || clientEmail;
+    const appUrl =
+      process.env.NEXT_PUBLIC_APP_URL ?? "https://portal.avovita.ca";
+    const adminLinkUrl = `${appUrl}/admin/clinic?date=${new Date(
+      appointmentAt,
+    ).toLocaleDateString("en-CA", { timeZone: "America/Edmonton" })}`;
+
+    const clientHtml = renderClientConsultConfirmation({
+      firstName: firstName || "there",
+      productSlug: productSlug as keyof typeof CONSULT_PRODUCTS,
+      productName: product?.name ?? "Consult",
+      appointmentStartIso: appointmentAt,
+      appointmentEndIso: appointmentEndAt,
+      totalCad,
+      gstCad,
+      delivery,
+      zoomJoinUrl,
+    });
+    const clientSubject = clientConsultConfirmationSubject(
+      product?.name ?? "Consult",
+      appointmentAt,
+    );
+
+    await resend.emails.send({
+      from: process.env.RESEND_FROM_ORDERS!,
+      to: clientEmail,
+      subject: clientSubject,
+      html: clientHtml,
+    });
+    await logNotification(supabase, {
+      channel: "email",
+      template: "consult_confirmation",
+      recipient: clientEmail,
+      status: "sent",
+      account_id: guest.accountId,
+      order_id: orderRow.id,
+    });
+
+    const jennaHtml = renderJennaConsultNotification({
+      clientName,
+      clientEmail,
+      clientPhone: phone || null,
+      productName: product?.name ?? "Consult",
+      appointmentStartIso: appointmentAt,
+      appointmentEndIso: appointmentEndAt,
+      delivery,
+      zoomJoinUrl,
+      adminLinkUrl,
+      totalCad,
+      smsOptIn,
+    });
+    const jennaSubject = jennaConsultNotificationSubject(
+      product?.name ?? "Consult",
+      clientName,
+      appointmentAt,
+    );
+    await resend.emails.send({
+      from: process.env.RESEND_FROM_ORDERS!,
+      to: "jenna@avovita.ca",
+      subject: jennaSubject,
+      html: jennaHtml,
+    });
+    await logNotification(supabase, {
+      channel: "email",
+      template: "consult_jenna_notification",
+      recipient: "jenna@avovita.ca",
+      status: "sent",
+      account_id: guest.accountId,
+      order_id: orderRow.id,
+    });
+  } catch (emailErr) {
+    console.error("[consult-webhook] email send failed", emailErr);
+  }
 }
 
 // ─── Invoice payment handlers (Phase 2) ───────────────────────────────
