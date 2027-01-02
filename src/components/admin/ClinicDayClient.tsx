@@ -19,43 +19,66 @@ import {
 import Link from "next/link";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { ClientNameLink } from "./ClientNameLink";
-import type { ClinicAppointment } from "@/app/(admin)/admin/clinic/page";
+import type { ClinicAppointment, ClinicView } from "@/app/(admin)/admin/clinic/page";
 
 // Agenda view — one variable-height block per appointment, sized by
 // its actual duration (60 min consult, 90 min OligoScan, 30 min default
-// for any legacy test-flow order that still lands here). No fixed-lane
-// grid anymore: Jenna has at most a handful of bookings a day and an
-// agenda is easier to scan than a 40-row timeline with mostly-empty
-// cells.
+// for any legacy test-flow order that still lands here). Day OR Week
+// mode; the server always loads a whole Sun–Sat window so the toggle
+// is a pure client-side swap.
 
 interface Props {
   dateIso: string;
   appointments: ClinicAppointment[];
+  view: ClinicView;
+  weekStart: string; // ISO date of Sunday bounding dateIso
 }
 
-export function ClinicDayClient({ dateIso, appointments }: Props) {
+export function ClinicDayClient({ dateIso, appointments, view, weekStart }: Props) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  // Chronological sort — Calgary local. appointment_at is an ISO TZ
-  // timestamp so a raw ascending compare is already Calgary-local
-  // order (offsets are uniform within the same day).
-  const sortedAppointments = useMemo(() => {
-    return [...appointments].sort((a, b) =>
-      a.appointment_at.localeCompare(b.appointment_at),
-    );
+  // Whole 7-day window from the server. Day mode filters to the
+  // picked dateIso; week mode groups by date.
+  const appointmentsByDate = useMemo(() => {
+    const m = new Map<string, ClinicAppointment[]>();
+    for (const a of appointments) {
+      const dateKey = calgaryDateFor(a.appointment_at);
+      const list = m.get(dateKey) ?? [];
+      list.push(a);
+      m.set(dateKey, list);
+    }
+    for (const list of m.values()) {
+      list.sort((a, b) => a.appointment_at.localeCompare(b.appointment_at));
+    }
+    return m;
   }, [appointments]);
 
-  const prevDate = shiftDate(dateIso, -1);
-  const nextDate = shiftDate(dateIso, 1);
+  const dayAppointments = useMemo(
+    () => appointmentsByDate.get(dateIso) ?? [],
+    [appointmentsByDate, dateIso],
+  );
+
+  const weekDates = useMemo(() => {
+    const out: string[] = [];
+    for (let i = 0; i < 7; i += 1) out.push(shiftDate(weekStart, i));
+    return out;
+  }, [weekStart]);
+
+  const step = view === "week" ? 7 : 1;
+  const prevDate = shiftDate(dateIso, -step);
+  const nextDate = shiftDate(dateIso, step);
   const today = new Date().toLocaleDateString("en-CA", {
     timeZone: "America/Edmonton",
   });
 
   const selected =
     selectedId != null ? appointments.find((a) => a.id === selectedId) : null;
+
+  const nav = (date: string, nextView: ClinicView = view) =>
+    `/admin/clinic?date=${date}&view=${nextView}`;
 
   const reschedule = async (orderId: string) => {
     const input = prompt(
@@ -142,16 +165,44 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
               Consult + OligoScan appointments · Tue &amp; Thu to 14:30.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div
+              className="inline-flex rounded-lg overflow-hidden"
+              style={{ border: "1px solid #2d6b35" }}
+            >
+              <Link
+                href={nav(dateIso, "day")}
+                className="px-3 py-2 text-sm transition-colors"
+                style={{
+                  backgroundColor: view === "day" ? "#c4973a" : "transparent",
+                  color: view === "day" ? "#0a1a0d" : "#e8d5a3",
+                  fontWeight: view === "day" ? 600 : 400,
+                }}
+              >
+                Day
+              </Link>
+              <Link
+                href={nav(dateIso, "week")}
+                className="px-3 py-2 text-sm transition-colors"
+                style={{
+                  backgroundColor: view === "week" ? "#c4973a" : "transparent",
+                  color: view === "week" ? "#0a1a0d" : "#e8d5a3",
+                  fontWeight: view === "week" ? 600 : 400,
+                  borderLeft: "1px solid #2d6b35",
+                }}
+              >
+                Week
+              </Link>
+            </div>
             <Link
-              href={`/admin/clinic?date=${prevDate}`}
+              href={nav(prevDate)}
               className="inline-flex items-center p-2 rounded-lg border transition-colors"
               style={{
                 borderColor: "#2d6b35",
                 color: "#e8d5a3",
                 backgroundColor: "transparent",
               }}
-              aria-label="Previous day"
+              aria-label={view === "week" ? "Previous week" : "Previous day"}
             >
               <ChevronLeft className="w-4 h-4" />
             </Link>
@@ -160,7 +211,7 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
               value={dateIso}
               onChange={(e) => {
                 const v = e.target.value;
-                if (v) router.push(`/admin/clinic?date=${v}`);
+                if (v) router.push(nav(v));
               }}
               className="px-3 py-2 rounded-lg border text-sm"
               style={{
@@ -171,20 +222,20 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
               }}
             />
             <Link
-              href={`/admin/clinic?date=${nextDate}`}
+              href={nav(nextDate)}
               className="inline-flex items-center p-2 rounded-lg border transition-colors"
               style={{
                 borderColor: "#2d6b35",
                 color: "#e8d5a3",
                 backgroundColor: "transparent",
               }}
-              aria-label="Next day"
+              aria-label={view === "week" ? "Next week" : "Next day"}
             >
               <ChevronRight className="w-4 h-4" />
             </Link>
             {dateIso !== today && (
               <Link
-                href={`/admin/clinic?date=${today}`}
+                href={nav(today)}
                 className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-sm transition-colors"
                 style={{
                   borderColor: "#c4973a",
@@ -211,71 +262,28 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
           </div>
         </div>
 
-        <div
-          className="rounded-xl border overflow-hidden"
-          style={{ backgroundColor: "#0f2614", borderColor: "#2d6b35" }}
-        >
-          <div
-            className="px-4 py-2 text-xs font-bold uppercase tracking-wider border-b flex items-center justify-between gap-3"
-            style={{
-              color: "#c4973a",
-              letterSpacing: "0.08em",
-              borderColor: "#1a3d22",
-              backgroundColor: "#1a3d22",
-            }}
-          >
-            <span>
-              {new Date(`${dateIso}T12:00:00-06:00`).toLocaleDateString(
-                "en-CA",
-                {
-                  timeZone: "America/Edmonton",
-                  weekday: "long",
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                },
-              )}
-            </span>
-            <span style={{ color: "#8dc63f" }}>
-              {appointments.length} appt{appointments.length === 1 ? "" : "s"}
-            </span>
-          </div>
-
-          {sortedAppointments.length === 0 ? (
-            <div
-              className="px-6 py-10 text-center text-sm"
-              style={{ color: "#8dc63f" }}
-            >
-              No appointments on this day.
-              <div className="mt-3">
-                <Link
-                  href={`/admin/clinic/new?date=${dateIso}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold"
-                  style={{ backgroundColor: "#c4973a", color: "#0a1a0d" }}
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  New appointment
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <div
-              className="divide-y px-3 py-3 space-y-2"
-              style={{ borderColor: "#1a3d22" }}
-            >
-              {sortedAppointments.map((a) => (
-                <AppointmentBlock
-                  key={a.id}
-                  appt={a}
-                  selected={selectedId === a.id}
-                  onClick={() =>
-                    setSelectedId((prev) => (prev === a.id ? null : a.id))
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        {view === "day" ? (
+          <DayCard
+            dateIso={dateIso}
+            appointments={dayAppointments}
+            totalCount={appointments.length}
+            selectedId={selectedId}
+            onToggleSelect={(id) =>
+              setSelectedId((prev) => (prev === id ? null : id))
+            }
+          />
+        ) : (
+          <WeekGrid
+            weekDates={weekDates}
+            appointmentsByDate={appointmentsByDate}
+            selectedId={selectedId}
+            onToggleSelect={(id) =>
+              setSelectedId((prev) => (prev === id ? null : id))
+            }
+            onNavigateDay={(date) => nav(date, "day")}
+            totalCount={appointments.length}
+          />
+        )}
       </div>
 
       {/* Right — side panel */}
@@ -295,6 +303,293 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
       </aside>
     </div>
   );
+}
+
+// ─── Day card ─────────────────────────────────────────────────────────
+
+function DayCard({
+  dateIso,
+  appointments,
+  totalCount,
+  selectedId,
+  onToggleSelect,
+}: {
+  dateIso: string;
+  appointments: ClinicAppointment[];
+  totalCount: number;
+  selectedId: string | null;
+  onToggleSelect: (id: string) => void;
+}) {
+  return (
+    <div
+      className="rounded-xl border overflow-hidden"
+      style={{ backgroundColor: "#0f2614", borderColor: "#2d6b35" }}
+    >
+      <div
+        className="px-4 py-2 text-xs font-bold uppercase tracking-wider border-b flex items-center justify-between gap-3"
+        style={{
+          color: "#c4973a",
+          letterSpacing: "0.08em",
+          borderColor: "#1a3d22",
+          backgroundColor: "#1a3d22",
+        }}
+      >
+        <span>
+          {new Date(`${dateIso}T12:00:00-06:00`).toLocaleDateString("en-CA", {
+            timeZone: "America/Edmonton",
+            weekday: "long",
+            year: "numeric",
+            month: "long",
+            day: "numeric",
+          })}
+        </span>
+        <span style={{ color: "#8dc63f" }}>
+          {totalCount} appt{totalCount === 1 ? "" : "s"} this week
+        </span>
+      </div>
+      {appointments.length === 0 ? (
+        <div
+          className="px-6 py-10 text-center text-sm"
+          style={{ color: "#8dc63f" }}
+        >
+          No appointments on this day.
+          <div className="mt-3">
+            <Link
+              href={`/admin/clinic/new?date=${dateIso}`}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold"
+              style={{ backgroundColor: "#c4973a", color: "#0a1a0d" }}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              New appointment
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <div
+          className="divide-y px-3 py-3 space-y-2"
+          style={{ borderColor: "#1a3d22" }}
+        >
+          {appointments.map((a) => (
+            <AppointmentBlock
+              key={a.id}
+              appt={a}
+              selected={selectedId === a.id}
+              onClick={() => onToggleSelect(a.id)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Week grid ────────────────────────────────────────────────────────
+
+function WeekGrid({
+  weekDates,
+  appointmentsByDate,
+  selectedId,
+  onToggleSelect,
+  onNavigateDay,
+  totalCount,
+}: {
+  weekDates: string[];
+  appointmentsByDate: Map<string, ClinicAppointment[]>;
+  selectedId: string | null;
+  onToggleSelect: (id: string) => void;
+  onNavigateDay: (date: string) => string;
+  totalCount: number;
+}) {
+  const today = new Date().toLocaleDateString("en-CA", {
+    timeZone: "America/Edmonton",
+  });
+  const firstIso = weekDates[0];
+  const lastIso = weekDates[weekDates.length - 1];
+
+  return (
+    <div
+      className="rounded-xl border overflow-hidden"
+      style={{ backgroundColor: "#0f2614", borderColor: "#2d6b35" }}
+    >
+      <div
+        className="px-4 py-2 text-xs font-bold uppercase tracking-wider border-b flex items-center justify-between gap-3"
+        style={{
+          color: "#c4973a",
+          letterSpacing: "0.08em",
+          borderColor: "#1a3d22",
+          backgroundColor: "#1a3d22",
+        }}
+      >
+        <span>
+          Week of{" "}
+          {new Date(`${firstIso}T12:00:00Z`).toLocaleDateString("en-CA", {
+            timeZone: "America/Edmonton",
+            month: "long",
+            day: "numeric",
+          })}{" "}
+          —{" "}
+          {new Date(`${lastIso}T12:00:00Z`).toLocaleDateString("en-CA", {
+            timeZone: "America/Edmonton",
+            month: "long",
+            day: "numeric",
+          })}
+        </span>
+        <span style={{ color: "#8dc63f" }}>
+          {totalCount} appt{totalCount === 1 ? "" : "s"}
+        </span>
+      </div>
+      <div className="grid gap-px md:grid-cols-7" style={{ backgroundColor: "#1a3d22" }}>
+        {weekDates.map((iso) => {
+          const appts = appointmentsByDate.get(iso) ?? [];
+          const isToday = iso === today;
+          return (
+            <div
+              key={iso}
+              className="flex flex-col"
+              style={{
+                backgroundColor: isToday ? "rgba(196,151,58,0.05)" : "#0f2614",
+                minHeight: "220px",
+              }}
+            >
+              <Link
+                href={onNavigateDay(iso)}
+                className="px-3 py-2 text-xs font-bold border-b transition-colors"
+                style={{
+                  borderColor: "#1a3d22",
+                  color: isToday ? "#c4973a" : "#e8d5a3",
+                  backgroundColor: isToday
+                    ? "rgba(196,151,58,0.08)"
+                    : "transparent",
+                }}
+              >
+                <div className="uppercase tracking-wider">
+                  {new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", {
+                    weekday: "short",
+                    timeZone: "America/Edmonton",
+                  })}
+                </div>
+                <div
+                  className="text-lg font-semibold mt-0.5"
+                  style={{ color: isToday ? "#c4973a" : "#ffffff" }}
+                >
+                  {new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-CA", {
+                    day: "numeric",
+                    timeZone: "America/Edmonton",
+                  })}
+                </div>
+              </Link>
+              <div className="p-2 flex-1 flex flex-col gap-1.5">
+                {appts.length === 0 ? (
+                  <Link
+                    href={`/admin/clinic/new?date=${iso}`}
+                    className="flex-1 flex items-center justify-center rounded-md text-[10px] transition-colors group"
+                    style={{
+                      color: "#6ab04c",
+                      border: "1px dashed transparent",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = "#2d6b35";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = "transparent";
+                    }}
+                  >
+                    <span className="opacity-0 group-hover:opacity-100">+ Add</span>
+                  </Link>
+                ) : (
+                  appts.map((a) => (
+                    <WeekAppointmentCard
+                      key={a.id}
+                      appt={a}
+                      selected={selectedId === a.id}
+                      onClick={() => onToggleSelect(a.id)}
+                    />
+                  ))
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function WeekAppointmentCard({
+  appt,
+  selected,
+  onClick,
+}: {
+  appt: ClinicAppointment;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  const mode = appt.collection_mode ?? "mobile";
+  const { durationMinutes, endLabel } = computeDuration(
+    appt.appointment_at,
+    appt.appointment_end_at,
+    mode,
+  );
+  const palette =
+    mode === "oligoscan"
+      ? { bg: "rgba(196,151,58,0.15)", border: "#c4973a", accent: "#c4973a" }
+      : mode === "consult_virtual"
+        ? { bg: "rgba(77,163,255,0.12)", border: "#4da3ff", accent: "#87c4ff" }
+        : mode === "consult"
+          ? { bg: "rgba(141,198,63,0.12)", border: "#8dc63f", accent: "#8dc63f" }
+          : { bg: "rgba(21,77,49,0.4)", border: "#2d6b35", accent: "#e8d5a3" };
+  const startLabel = formatTimeLocal(appt.appointment_at);
+  const delivery = classifyDelivery(mode);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="text-left rounded-md p-2 border transition-colors"
+      style={{
+        backgroundColor: palette.bg,
+        borderColor: selected ? "#c4973a" : palette.border,
+        borderWidth: selected ? 2 : 1,
+      }}
+    >
+      <div
+        className="text-[10px] font-mono font-semibold flex items-center justify-between gap-1"
+        style={{ color: "#ffffff" }}
+      >
+        <span>{startLabel}</span>
+        <DeliveryDot kind={delivery} />
+      </div>
+      <div
+        className="text-[10px] font-mono"
+        style={{ color: palette.accent }}
+      >
+        → {endLabel} · {durationMinutes}m
+      </div>
+      <div
+        className="text-xs mt-1 truncate"
+        style={{ color: "#ffffff" }}
+      >
+        {appt.client_label}
+      </div>
+    </button>
+  );
+}
+
+function DeliveryDot({ kind }: { kind: DeliveryKind }) {
+  const cfg = (() => {
+    switch (kind) {
+      case "zoom":
+        return { Icon: Video, color: "#87c4ff" };
+      case "in_person":
+        return { Icon: MapPin, color: "#b3e37a" };
+      case "mobile":
+        return { Icon: MapPin, color: "#e8d5a3" };
+      default:
+        return { Icon: MapPin, color: "#e8d5a3" };
+    }
+  })();
+  const Icon = cfg.Icon;
+  return <Icon className="w-3 h-3 shrink-0" style={{ color: cfg.color }} />;
 }
 
 // ─── Appointment block ────────────────────────────────────────────────
@@ -793,4 +1088,13 @@ function shiftDate(iso: string, days: number): string {
   const dt = new Date(Date.UTC(y, m - 1, d));
   dt.setUTCDate(dt.getUTCDate() + days);
   return dt.toISOString().slice(0, 10);
+}
+
+function calgaryDateFor(iso: string): string {
+  // Convert a full ISO timestamp to the Calgary-local YYYY-MM-DD it
+  // belongs to. Needed when grouping appointments by the calendar
+  // date Jenna sees, not the UTC day.
+  return new Date(iso).toLocaleDateString("en-CA", {
+    timeZone: "America/Edmonton",
+  });
 }

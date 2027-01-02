@@ -33,21 +33,22 @@ export type ClinicAppointment = {
   test_summaries: string[];
 };
 
+export type ClinicView = "day" | "week";
+
 /**
- * /admin/clinic — Jenna Consults day view.
+ * /admin/clinic — Jenna Consults view.
  *
- * Route path unchanged for bookmark stability; display and filter
- * semantics are now consult-only. Shows consult / consult_virtual /
- * oligoscan bookings as variable-duration blocks on a simple agenda
- * (no 15-minute lane grid). Test orders live on /admin/calendar.
+ * Day OR Week (?view=week), backed by the same underlying query that
+ * pulls a whole 7-day window. The client decides how to render it.
+ * Route path unchanged for bookmark stability; filter semantics are
+ * consult-only (test orders live on /admin/calendar).
  */
 export default async function ClinicDayPage({
   searchParams,
 }: {
-  searchParams: Promise<{ date?: string }>;
+  searchParams: Promise<{ date?: string; view?: string }>;
 }) {
   const params = await searchParams;
-  // Default to today in Calgary local.
   const today = new Date().toLocaleDateString("en-CA", {
     timeZone: "America/Edmonton",
   });
@@ -55,13 +56,21 @@ export default async function ClinicDayPage({
     params.date && /^\d{4}-\d{2}-\d{2}$/.test(params.date)
       ? params.date
       : today;
+  const view: ClinicView = params.view === "week" ? "week" : "day";
+
+  // Week window: Sunday → Saturday spanning the picked date. Use
+  // Sunday as the start because the rest of the codebase/Intl uses
+  // JS weekday (0=Sun..6=Sat) and this keeps the math obvious.
+  const weekStart = shiftToStartOfWeek(dateIso);
+  const weekEnd = addDays(weekStart, 6);
 
   const service = createServiceRoleClient();
 
-  // Day boundaries in Calgary local, converted to UTC for the query.
-  // Covers 00:00 to 23:59:59 local on the picked date.
-  const dayStartLocal = new Date(`${dateIso}T00:00:00-06:00`);
-  const dayEndLocal = new Date(dayStartLocal.getTime() + 24 * 60 * 60 * 1000);
+  // Query the whole visible window. For day view we'll filter the
+  // results client-side (the week is at most ~10 rows — cheaper than
+  // two round trips).
+  const windowStartLocal = new Date(`${weekStart}T00:00:00-07:00`);
+  const windowEndLocal = new Date(`${weekEnd}T23:59:59-06:00`);
 
   const { data: ordersRaw } = await service
     .from("orders")
@@ -78,8 +87,8 @@ export default async function ClinicDayPage({
     )
     .not("appointment_at", "is", null)
     .in("collection_mode", ["consult", "consult_virtual", "oligoscan"])
-    .gte("appointment_at", dayStartLocal.toISOString())
-    .lt("appointment_at", dayEndLocal.toISOString())
+    .gte("appointment_at", windowStartLocal.toISOString())
+    .lte("appointment_at", windowEndLocal.toISOString())
     .order("appointment_at", { ascending: true });
 
   type RawOrder = {
@@ -113,9 +122,6 @@ export default async function ClinicDayPage({
       primary && (primary.first_name || primary.last_name)
         ? `${primary.first_name ?? ""} ${primary.last_name ?? ""}`.trim()
         : (o.account?.email ?? "(unknown client)");
-    // DOB preference: the primary profile's DOB. Fall back to any
-    // joined profile's DOB — invoice-mirrored orders don't always
-    // have a primary flag set but still carry a dob somewhere.
     const dob =
       primary?.date_of_birth ??
       profiles.find((p) => p.date_of_birth)?.date_of_birth ??
@@ -151,7 +157,27 @@ export default async function ClinicDayPage({
 
   return (
     <div className="p-4 sm:p-6 max-w-[1600px] mx-auto">
-      <ClinicDayClient dateIso={dateIso} appointments={appointments} />
+      <ClinicDayClient
+        dateIso={dateIso}
+        appointments={appointments}
+        view={view}
+        weekStart={weekStart}
+      />
     </div>
   );
+}
+
+function shiftToStartOfWeek(dateIso: string): string {
+  const [y, m, d] = dateIso.split("-").map((s) => parseInt(s, 10));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const day = dt.getUTCDay(); // 0=Sun
+  dt.setUTCDate(dt.getUTCDate() - day);
+  return dt.toISOString().slice(0, 10);
+}
+
+function addDays(dateIso: string, days: number): string {
+  const [y, m, d] = dateIso.split("-").map((s) => parseInt(s, 10));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
 }
