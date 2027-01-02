@@ -10,7 +10,14 @@ export type ClinicAppointment = {
   appointment_end_at: string | null;
   status: string;
   total_cad: number;
-  collection_mode: "mobile" | "clinic" | "out_of_town" | null;
+  collection_mode:
+    | "mobile"
+    | "clinic"
+    | "out_of_town"
+    | "consult"
+    | "consult_virtual"
+    | "oligoscan"
+    | null;
   account: {
     id: string;
     email: string | null;
@@ -27,18 +34,12 @@ export type ClinicAppointment = {
 };
 
 /**
- * /admin/clinic — Jane-App-style day calendar for in-clinic appointments.
+ * /admin/clinic — Jenna Consults day view.
  *
- * Admin-only. The grid is a strict 15-minute lane from 08:00 to 18:00
- * (configurable later). Appointments render as chips at their start
- * time; two or more appointments at the same slot stack vertically
- * (the "double stack" Mike wants).
- *
- * This first cut shows ANY order that has an appointment_at on the
- * picked day, regardless of collection_mode. That lets Mike see the
- * calendar immediately with real data. A badge marks whether the row
- * is clinic / mobile / out-of-town. Once he's piloting clinic
- * bookings for real, a toggle will filter to clinic-only.
+ * Route path unchanged for bookmark stability; display and filter
+ * semantics are now consult-only. Shows consult / consult_virtual /
+ * oligoscan bookings as variable-duration blocks on a simple agenda
+ * (no 15-minute lane grid). Test orders live on /admin/calendar.
  */
 export default async function ClinicDayPage({
   searchParams,
@@ -76,6 +77,7 @@ export default async function ClinicDayPage({
     `,
     )
     .not("appointment_at", "is", null)
+    .in("collection_mode", ["consult", "consult_virtual", "oligoscan"])
     .gte("appointment_at", dayStartLocal.toISOString())
     .lt("appointment_at", dayEndLocal.toISOString())
     .order("appointment_at", { ascending: true });

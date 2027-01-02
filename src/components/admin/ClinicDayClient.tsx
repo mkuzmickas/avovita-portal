@@ -12,31 +12,26 @@ import {
   Pencil,
   Trash2,
   FlaskConical,
+  MapPin,
+  Video,
+  Clock,
 } from "lucide-react";
 import Link from "next/link";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { ClientNameLink } from "./ClientNameLink";
 import type { ClinicAppointment } from "@/app/(admin)/admin/clinic/page";
 
-// 15-minute lane grid. Default clinic day = 08:00 to 18:00 (40 slots).
-// Easy to make configurable later; hardcoded here keeps the first cut
-// shippable without a settings table round-trip.
-const DAY_START_H = 8;
-const DAY_END_H = 18;
-const SLOT_MINUTES = 15;
+// Agenda view — one variable-height block per appointment, sized by
+// its actual duration (60 min consult, 90 min OligoScan, 30 min default
+// for any legacy test-flow order that still lands here). No fixed-lane
+// grid anymore: Jenna has at most a handful of bookings a day and an
+// agenda is easier to scan than a 40-row timeline with mostly-empty
+// cells.
 
 interface Props {
   dateIso: string;
   appointments: ClinicAppointment[];
 }
-
-type SlotKey = string; // "HH:MM"
-
-type SlotStack = {
-  slot: SlotKey;
-  minutesSinceStart: number;
-  appts: ClinicAppointment[];
-};
 
 export function ClinicDayClient({ dateIso, appointments }: Props) {
   const router = useRouter();
@@ -44,58 +39,13 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
   const [rescheduling, setRescheduling] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
-  const slots = useMemo<SlotKey[]>(() => {
-    const out: SlotKey[] = [];
-    for (
-      let m = DAY_START_H * 60;
-      m < DAY_END_H * 60;
-      m += SLOT_MINUTES
-    ) {
-      const h = Math.floor(m / 60);
-      const mm = m % 60;
-      out.push(`${pad(h)}:${pad(mm)}`);
-    }
-    return out;
-  }, []);
-
-  // Bucket appointments into their start slot. Appointments whose
-  // minutes don't align to a 15-min boundary snap DOWN to the slot
-  // they start in — they still get positioned by their offset in the
-  // UI so the visual time matches.
-  const stacks = useMemo<Record<SlotKey, SlotStack>>(() => {
-    const bySlot: Record<SlotKey, SlotStack> = {};
-    for (const a of appointments) {
-      const d = new Date(a.appointment_at);
-      // Calgary local time via Intl formatter — avoids a wrong-UTC
-      // bucket in daylight-savings transitions.
-      const timeParts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/Edmonton",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      }).formatToParts(d);
-      const h = parseInt(
-        timeParts.find((p) => p.type === "hour")?.value ?? "0",
-        10,
-      );
-      const m = parseInt(
-        timeParts.find((p) => p.type === "minute")?.value ?? "0",
-        10,
-      );
-      const totalMin = h * 60 + m;
-      const slotMin =
-        Math.floor(totalMin / SLOT_MINUTES) * SLOT_MINUTES;
-      const slot = `${pad(Math.floor(slotMin / 60))}:${pad(slotMin % 60)}`;
-      const offsetWithinSlot = totalMin - slotMin;
-      const stack = bySlot[slot] ?? {
-        slot,
-        minutesSinceStart: offsetWithinSlot,
-        appts: [],
-      };
-      stack.appts.push(a);
-      bySlot[slot] = stack;
-    }
-    return bySlot;
+  // Chronological sort — Calgary local. appointment_at is an ISO TZ
+  // timestamp so a raw ascending compare is already Calgary-local
+  // order (offsets are uniform within the same day).
+  const sortedAppointments = useMemo(() => {
+    return [...appointments].sort((a, b) =>
+      a.appointment_at.localeCompare(b.appointment_at),
+    );
   }, [appointments]);
 
   const prevDate = shiftDate(dateIso, -1);
@@ -189,8 +139,7 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
               Jenna <span style={{ color: "#c4973a" }}>Consults</span>
             </h1>
             <p className="mt-1 text-sm" style={{ color: "#8dc63f" }}>
-              Consult + OligoScan appointments · 15-minute lanes ·
-              Tue &amp; Thu to 14:30.
+              Consult + OligoScan appointments · Tue &amp; Thu to 14:30.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -280,53 +229,40 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
             </span>
           </div>
 
-          <div className="divide-y" style={{ borderColor: "#1a3d22" }}>
-            {slots.map((slot) => {
-              const stack = stacks[slot];
-              return (
-                <div
-                  key={slot}
-                  className="flex items-stretch min-h-[48px]"
-                  style={{ borderColor: "#1a3d22" }}
+          {sortedAppointments.length === 0 ? (
+            <div
+              className="px-6 py-10 text-center text-sm"
+              style={{ color: "#8dc63f" }}
+            >
+              No appointments on this day.
+              <div className="mt-3">
+                <Link
+                  href={`/admin/clinic/new?date=${dateIso}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold"
+                  style={{ backgroundColor: "#c4973a", color: "#0a1a0d" }}
                 >
-                  {/* Time gutter */}
-                  <div
-                    className="w-20 flex items-start justify-end pr-3 pt-2 text-xs font-mono"
-                    style={{
-                      color: "#6ab04c",
-                      backgroundColor: "#0a1a0d",
-                      borderRight: "1px solid #1a3d22",
-                    }}
-                  >
-                    {formatSlotLabel(slot)}
-                  </div>
-                  {/* Lane */}
-                  <div className="flex-1 relative px-2 py-1">
-                    {stack ? (
-                      <div className="flex flex-col gap-1">
-                        {stack.appts.map((a, i) => (
-                          <AppointmentChip
-                            key={a.id}
-                            appt={a}
-                            stackIndex={i}
-                            stackSize={stack.appts.length}
-                            selected={selectedId === a.id}
-                            onClick={() =>
-                              setSelectedId((prev) =>
-                                prev === a.id ? null : a.id,
-                              )
-                            }
-                          />
-                        ))}
-                      </div>
-                    ) : (
-                      <EmptySlotButton slot={slot} dateIso={dateIso} />
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                  <Plus className="w-3.5 h-3.5" />
+                  New appointment
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div
+              className="divide-y px-3 py-3 space-y-2"
+              style={{ borderColor: "#1a3d22" }}
+            >
+              {sortedAppointments.map((a) => (
+                <AppointmentBlock
+                  key={a.id}
+                  appt={a}
+                  selected={selectedId === a.id}
+                  onClick={() =>
+                    setSelectedId((prev) => (prev === a.id ? null : a.id))
+                  }
+                />
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -349,132 +285,228 @@ export function ClinicDayClient({ dateIso, appointments }: Props) {
   );
 }
 
-// ─── Appointment chip ──────────────────────────────────────────────────
+// ─── Appointment block ────────────────────────────────────────────────
 
-function AppointmentChip({
+function AppointmentBlock({
   appt,
-  stackIndex,
-  stackSize,
   selected,
   onClick,
 }: {
   appt: ClinicAppointment;
-  stackIndex: number;
-  stackSize: number;
   selected: boolean;
   onClick: () => void;
 }) {
   const mode = appt.collection_mode ?? "mobile";
-  const palette =
-    mode === "clinic"
-      ? { bg: "rgba(196,151,58,0.15)", border: "#c4973a", text: "#c4973a" }
-      : mode === "out_of_town"
-        ? { bg: "rgba(141,198,63,0.12)", border: "#8dc63f", text: "#8dc63f" }
-        : { bg: "rgba(21,77,49,0.4)", border: "#2d6b35", text: "#e8d5a3" };
+  const { durationMinutes, endLabel } = computeDuration(
+    appt.appointment_at,
+    appt.appointment_end_at,
+    mode,
+  );
 
-  const time = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Edmonton",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).format(new Date(appt.appointment_at));
+  // Delivery badge — the thing Jenna needs at a glance. Zoom vs in
+  // person is the one piece of day-planning info she can't recover
+  // from anywhere else on the screen.
+  const delivery = classifyDelivery(mode);
+
+  // Colour per product type; consult / oligoscan win over the old
+  // mobile / clinic / out_of_town palette because every legacy row
+  // coming through here is now a rarity (page is filtered to consult
+  // modes at the query level).
+  const palette =
+    mode === "oligoscan"
+      ? { bg: "rgba(196,151,58,0.15)", border: "#c4973a", accent: "#c4973a" }
+      : mode === "consult_virtual"
+        ? { bg: "rgba(77,163,255,0.12)", border: "#4da3ff", accent: "#87c4ff" }
+        : mode === "consult"
+          ? { bg: "rgba(141,198,63,0.12)", border: "#8dc63f", accent: "#8dc63f" }
+          : { bg: "rgba(21,77,49,0.4)", border: "#2d6b35", accent: "#e8d5a3" };
+
+  const startLabel = formatTimeLocal(appt.appointment_at);
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className="w-full text-left rounded-lg border px-3 py-2 transition-colors"
+      className="w-full text-left rounded-lg border transition-colors"
       style={{
         backgroundColor: palette.bg,
         borderColor: selected ? "#c4973a" : palette.border,
         borderWidth: selected ? 2 : 1,
       }}
-      title={
-        stackSize > 1
-          ? `Stacked ${stackIndex + 1} of ${stackSize} at this slot`
-          : undefined
-      }
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+      <div className="flex items-stretch">
+        {/* Time gutter with block height tied to duration */}
+        <div
+          className="w-24 shrink-0 flex flex-col items-start justify-center px-3 py-3 gap-0.5"
+          style={{
+            backgroundColor: "rgba(0,0,0,0.25)",
+            borderRight: `1px solid ${palette.border}`,
+          }}
+        >
           <div
-            className="text-sm font-semibold truncate"
+            className="text-sm font-semibold font-mono"
             style={{ color: "#ffffff" }}
           >
-            {appt.client_label}
+            {startLabel}
           </div>
           <div
-            className="text-xs mt-0.5 truncate"
-            style={{ color: palette.text }}
+            className="text-[10px] font-mono"
+            style={{ color: palette.accent }}
           >
-            {time} · {mode}
-            {appt.test_summaries.length > 0 && (
-              <span style={{ color: "#8dc63f" }}>
-                {" · "}
-                {appt.test_summaries.slice(0, 3).join(", ")}
-                {appt.test_summaries.length > 3
-                  ? ` +${appt.test_summaries.length - 3}`
-                  : ""}
+            → {endLabel}
+          </div>
+          <div
+            className="text-[10px] flex items-center gap-1 mt-1"
+            style={{ color: "#8dc63f" }}
+          >
+            <Clock className="w-3 h-3" />
+            {durationMinutes} min
+          </div>
+        </div>
+
+        {/* Main content */}
+        <div
+          className="flex-1 min-w-0 px-4 py-3 flex flex-col justify-center gap-1.5"
+          style={{
+            minHeight: `${Math.max(64, Math.min(144, durationMinutes * 1.2))}px`,
+          }}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div
+              className="text-sm font-semibold truncate"
+              style={{ color: "#ffffff" }}
+            >
+              {appt.client_label}
+            </div>
+            <DeliveryBadge kind={delivery} />
+          </div>
+
+          {(appt.test_summaries.length > 0 || appt.total_cad > 0) && (
+            <div
+              className="text-xs flex items-center gap-2 flex-wrap"
+              style={{ color: palette.accent }}
+            >
+              {appt.test_summaries.length > 0 && (
+                <span>
+                  {appt.test_summaries.slice(0, 3).join(", ")}
+                  {appt.test_summaries.length > 3
+                    ? ` +${appt.test_summaries.length - 3}`
+                    : ""}
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-[10px] mt-auto">
+            <span className="font-mono" style={{ color: "#8dc63f" }}>
+              #{appt.short_id}
+            </span>
+            {appt.total_cad > 0 && (
+              <span
+                className="font-semibold av-nums text-xs"
+                style={{ color: "#ffffff" }}
+              >
+                {formatCurrency(appt.total_cad)}
               </span>
             )}
           </div>
-        </div>
-        <div className="text-right shrink-0">
-          <div
-            className="text-[10px] font-mono"
-            style={{ color: "#8dc63f" }}
-          >
-            #{appt.short_id}
-          </div>
-          {appt.total_cad > 0 && (
-            <div
-              className="text-xs font-semibold av-nums"
-              style={{ color: "#ffffff" }}
-            >
-              {formatCurrency(appt.total_cad)}
-            </div>
-          )}
         </div>
       </div>
     </button>
   );
 }
 
-// ─── Empty slot — click to create a new appointment ───────────────────
+type DeliveryKind = "in_person" | "zoom" | "mobile" | "other";
 
-function EmptySlotButton({
-  slot,
-  dateIso,
-}: {
-  slot: SlotKey;
-  dateIso: string;
-}) {
+function classifyDelivery(mode: string): DeliveryKind {
+  if (mode === "consult_virtual") return "zoom";
+  if (mode === "consult" || mode === "oligoscan") return "in_person";
+  if (mode === "mobile") return "mobile";
+  return "other";
+}
+
+function DeliveryBadge({ kind }: { kind: DeliveryKind }) {
+  const cfg = (() => {
+    switch (kind) {
+      case "zoom":
+        return {
+          label: "ZOOM",
+          icon: Video,
+          bg: "rgba(77,163,255,0.18)",
+          border: "#4da3ff",
+          color: "#87c4ff",
+        };
+      case "in_person":
+        return {
+          label: "IN PERSON",
+          icon: MapPin,
+          bg: "rgba(141,198,63,0.18)",
+          border: "#8dc63f",
+          color: "#b3e37a",
+        };
+      case "mobile":
+        return {
+          label: "MOBILE DRAW",
+          icon: MapPin,
+          bg: "rgba(232,213,163,0.15)",
+          border: "#c4973a",
+          color: "#e8d5a3",
+        };
+      default:
+        return {
+          label: kind.toUpperCase(),
+          icon: MapPin,
+          bg: "rgba(232,213,163,0.12)",
+          border: "#2d6b35",
+          color: "#e8d5a3",
+        };
+    }
+  })();
+  const Icon = cfg.icon;
   return (
-    <Link
-      href={`/admin/clinic/new?date=${dateIso}&time=${slot}`}
-      className="block w-full h-full min-h-[40px] rounded-lg transition-colors group"
+    <span
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0"
       style={{
-        backgroundColor: "transparent",
-        border: "1px dashed transparent",
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.backgroundColor = "rgba(196,151,58,0.06)";
-        e.currentTarget.style.borderColor = "#2d6b35";
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.backgroundColor = "transparent";
-        e.currentTarget.style.borderColor = "transparent";
+        backgroundColor: cfg.bg,
+        border: `1px solid ${cfg.border}`,
+        color: cfg.color,
       }}
     >
-      <span
-        className="opacity-0 group-hover:opacity-100 transition-opacity text-xs flex items-center justify-center h-full gap-1"
-        style={{ color: "#8dc63f" }}
-      >
-        <Plus className="w-3 h-3" />
-        New at {formatSlotLabel(slot)}
-      </span>
-    </Link>
+      <Icon className="w-3 h-3" />
+      {cfg.label}
+    </span>
   );
+}
+
+function computeDuration(
+  startIso: string,
+  endIso: string | null,
+  mode: string,
+): { durationMinutes: number; endLabel: string } {
+  let endMs: number;
+  const startMs = new Date(startIso).getTime();
+  if (endIso) {
+    endMs = new Date(endIso).getTime();
+  } else {
+    // Fall back to product convention when appointment_end_at wasn't
+    // persisted: OligoScan 90, consult 60, anything else 30 min to
+    // match the legacy clinic-pilot default.
+    const fallback =
+      mode === "oligoscan" ? 90 : mode === "consult" || mode === "consult_virtual" ? 60 : 30;
+    endMs = startMs + fallback * 60_000;
+  }
+  const durationMinutes = Math.round((endMs - startMs) / 60_000);
+  const endLabel = formatTimeLocal(new Date(endMs).toISOString());
+  return { durationMinutes, endLabel };
+}
+
+function formatTimeLocal(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Edmonton",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(new Date(iso));
 }
 
 // ─── Appointment side panel ───────────────────────────────────────────
@@ -726,8 +758,8 @@ function QuickActionsCard({ dateIso }: { dateIso: string }) {
       </div>
       <div className="px-4 py-4 space-y-2">
         <p className="text-xs" style={{ color: "#8dc63f" }}>
-          Click any appointment on the grid for details, or click an empty
-          slot to book someone in. Side panel will populate here.
+          Click any appointment for details. Reschedule and cancel work
+          from the side panel.
         </p>
         <Link
           href={`/admin/clinic/new?date=${dateIso}`}
@@ -737,13 +769,6 @@ function QuickActionsCard({ dateIso }: { dateIso: string }) {
           <Plus className="w-4 h-4" />
           New appointment
         </Link>
-        <div
-          className="text-[11px] italic"
-          style={{ color: "#6ab04c" }}
-        >
-          Phase 2 wires test-picker and card charge. Reschedule and cancel
-          work today.
-        </div>
       </div>
     </div>
   );
@@ -751,18 +776,6 @@ function QuickActionsCard({ dateIso }: { dateIso: string }) {
 
 // ─── helpers ──────────────────────────────────────────────────────────
 
-function pad(n: number): string {
-  return String(n).padStart(2, "0");
-}
-function formatSlotLabel(slot: SlotKey): string {
-  const [h, m] = slot.split(":").map((s) => parseInt(s, 10));
-  const d = new Date(2000, 0, 1, h, m);
-  return new Intl.DateTimeFormat("en-CA", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).format(d);
-}
 function shiftDate(iso: string, days: number): string {
   const [y, m, d] = iso.split("-").map((s) => parseInt(s, 10));
   const dt = new Date(Date.UTC(y, m - 1, d));
