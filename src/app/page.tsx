@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FlaskConical, Shield, Clock, ArrowRight } from "lucide-react";
+import { FlaskConical, Shield, Clock, ArrowRight, Sparkles } from "lucide-react";
 
 export default function HomePage() {
   return (
@@ -65,34 +65,70 @@ export default function HomePage() {
             className="text-lg md:text-xl mb-12 max-w-2xl mx-auto leading-relaxed"
             style={{ color: "#154D31" }}
           >
-            Skip the clinic. A phlebotomist visits your home in Calgary,
-            we ship your specimen to world-class labs, and deliver your results securely online.
+            Skip the clinic. A phlebotomist visits your home for lab draws,
+            or book a consult or OligoScan with Jenna — in person or over
+            Zoom.
           </p>
 
-          {/* Dual CTAs */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4">
+          {/* Dual CTAs — the destination split */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-stretch justify-center gap-3 sm:gap-4 max-w-3xl mx-auto">
             <Link
               href="/tests"
-              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-base font-semibold rounded-xl transition-colors w-full sm:w-auto"
+              className="flex-1 inline-flex flex-col items-start gap-2.5 px-7 py-6 rounded-2xl transition-colors text-left"
               style={{
                 backgroundColor: "#C6A04B",
                 color: "#ffffff",
               }}
             >
-              First Visit? Browse Tests
-              <ArrowRight className="w-5 h-5" />
+              <div className="flex items-center gap-2">
+                <FlaskConical className="w-5 h-5" />
+                <span
+                  className="text-[10px] uppercase tracking-widest font-bold"
+                  style={{ letterSpacing: "0.12em" }}
+                >
+                  Lab testing
+                </span>
+              </div>
+              <div className="text-lg md:text-xl font-semibold">
+                Browse lab tests &amp; panels
+              </div>
+              <div className="text-xs opacity-90">
+                495 tests · in-home draw · results to your portal
+              </div>
+              <div className="inline-flex items-center gap-1 text-sm font-semibold mt-1">
+                Start here <ArrowRight className="w-4 h-4" />
+              </div>
             </Link>
             <Link
-              href="/login"
-              className="inline-flex items-center justify-center gap-2.5 px-8 py-4 text-base font-semibold rounded-xl border transition-colors w-full sm:w-auto"
+              href="/consults"
+              className="flex-1 inline-flex flex-col items-start gap-2.5 px-7 py-6 rounded-2xl border-2 transition-colors text-left"
               style={{
-                backgroundColor: "transparent",
+                backgroundColor: "#092819",
                 borderColor: "#C6A04B",
-                color: "#C6A04B",
+                color: "#ffffff",
               }}
             >
-              Existing Client? Sign In
-              <ArrowRight className="w-5 h-5" />
+              <div className="flex items-center gap-2" style={{ color: "#C6A04B" }}>
+                <Sparkles className="w-5 h-5" />
+                <span
+                  className="text-[10px] uppercase tracking-widest font-bold"
+                  style={{ letterSpacing: "0.12em" }}
+                >
+                  Consult &amp; OligoScan
+                </span>
+              </div>
+              <div className="text-lg md:text-xl font-semibold">
+                Book a consult or OligoScan
+              </div>
+              <div className="text-xs" style={{ color: "rgba(255,255,255,0.75)" }}>
+                1-hour sessions with Jenna · in person or Zoom
+              </div>
+              <div
+                className="inline-flex items-center gap-1 text-sm font-semibold mt-1"
+                style={{ color: "#C6A04B" }}
+              >
+                Book now <ArrowRight className="w-4 h-4" />
+              </div>
             </Link>
           </div>
         </div>
@@ -197,14 +233,28 @@ export default function HomePage() {
           <p className="mb-8 text-base" style={{ color: "#154D31" }}>
             Private, convenient, and PIPA-compliant lab testing in Calgary.
           </p>
-          <Link
-            href="/tests"
-            className="inline-flex items-center gap-2 px-8 py-3.5 font-semibold rounded-xl transition-colors"
-            style={{ backgroundColor: "#C6A04B", color: "#ffffff" }}
-          >
-            View All Tests
-            <ArrowRight className="w-5 h-5" />
-          </Link>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
+            <Link
+              href="/tests"
+              className="inline-flex items-center justify-center gap-2 px-8 py-3.5 font-semibold rounded-xl transition-colors"
+              style={{ backgroundColor: "#C6A04B", color: "#ffffff" }}
+            >
+              View All Tests
+              <ArrowRight className="w-5 h-5" />
+            </Link>
+            <Link
+              href="/consults"
+              className="inline-flex items-center justify-center gap-2 px-8 py-3.5 font-semibold rounded-xl border transition-colors"
+              style={{
+                backgroundColor: "transparent",
+                borderColor: "#092819",
+                color: "#092819",
+              }}
+            >
+              Book a Consult
+              <ArrowRight className="w-5 h-5" />
+            </Link>
+          </div>
         </div>
       </section>
 
