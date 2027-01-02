@@ -280,6 +280,8 @@ describe("buildAvailableSlots", () => {
     };
     const expired: ConsultSlotHold = { ...active, id: "h2", expires_at: "2027-01-05T06:55:00-07:00" };
 
+    // Override lead-time to 0 so this test isolates hold behavior
+    // rather than tripping on the 24h default the product uses.
     const slotsWithActive = buildAvailableSlots({
       productSlug: "consult",
       fromDate: WINTER_TUE,
@@ -290,6 +292,7 @@ describe("buildAvailableSlots", () => {
       existingBookings: [],
       activeHolds: [active],
       now,
+      leadTimeMinutes: 0,
     });
     expect(slotsWithActive.map((s) => s.time)).toEqual(["13:00"]);
 
@@ -303,6 +306,7 @@ describe("buildAvailableSlots", () => {
       existingBookings: [],
       activeHolds: [expired],
       now,
+      leadTimeMinutes: 0,
     });
     expect(slotsWithExpired.map((s) => s.time)).toEqual(["12:00", "13:00"]);
   });

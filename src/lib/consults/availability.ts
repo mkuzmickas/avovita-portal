@@ -51,7 +51,9 @@ export interface BuildSlotsInput {
   leadTimeMinutes?: number;
 }
 
-const DEFAULT_LEAD_TIME_MINUTES = 120;
+// 24-hour minimum lead time — no same-day bookings. Jenna needs a
+// day of notice to prep and to be sure no surprise schedule conflicts.
+const DEFAULT_LEAD_TIME_MINUTES = 60 * 24;
 
 export function buildAvailableSlots(input: BuildSlotsInput): AvailableSlot[] {
   const product = CONSULT_PRODUCTS[input.productSlug];
