@@ -9,7 +9,6 @@ import {
   Clock,
   Loader2,
   Mail,
-  Phone,
   Video,
   MapPin,
   Sparkles,
@@ -870,12 +869,12 @@ function ContactJennaCard() {
         </div>
         <div className="flex-1">
           <h3 className="font-semibold" style={{ color: C.forest }}>
-            Questions? Reach Jenna directly
+            Questions? Email Jenna directly
           </h3>
           <p className="text-sm mt-1" style={{ color: C.textMuted }}>
-            Jenna handles every consult and OligoScan personally. Email her
-            with anything you want to discuss before booking, or call the
-            AvoVita line.
+            Jenna handles every consult and OligoScan personally. Email
+            her with anything you want to discuss before booking — she
+            replies within 1–3 days.
           </p>
           <div className="flex flex-wrap gap-3 mt-3">
             <a
@@ -885,18 +884,6 @@ function ContactJennaCard() {
             >
               <Mail className="w-4 h-4" />
               jenna@avovita.ca
-            </a>
-            <a
-              href="tel:+18552868482"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold"
-              style={{
-                color: C.forest,
-                border: `1px solid ${C.border}`,
-                backgroundColor: C.white,
-              }}
-            >
-              <Phone className="w-4 h-4" />
-              1 (855) 286-8482
             </a>
           </div>
         </div>
