@@ -48,14 +48,14 @@ export default async function ConsultSuccessPage({
       }
       if (appointmentAt) {
         const d = new Date(appointmentAt);
-        whenLabel = d.toLocaleString("en-CA", {
+        whenLabel = `${d.toLocaleString("en-CA", {
           weekday: "long",
           month: "long",
           day: "numeric",
           hour: "numeric",
           minute: "2-digit",
           timeZone: "America/Edmonton",
-        });
+        })} ABT`;
       }
 
       // The webhook normally fires within seconds of the Stripe redirect,
@@ -71,14 +71,14 @@ export default async function ConsultSuccessPage({
         if (row) {
           const r = row as { appointment_at: string; collection_mode: string };
           const d = new Date(r.appointment_at);
-          whenLabel = d.toLocaleString("en-CA", {
+          whenLabel = `${d.toLocaleString("en-CA", {
             weekday: "long",
             month: "long",
             day: "numeric",
             hour: "numeric",
             minute: "2-digit",
             timeZone: "America/Edmonton",
-          });
+          })} ABT`;
           const slug = r.collection_mode as ConsultProductSlug;
           if (slug in CONSULT_PRODUCTS) {
             const p = CONSULT_PRODUCTS[slug];

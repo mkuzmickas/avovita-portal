@@ -393,7 +393,8 @@ function SlotPicker({
             </h3>
             <p className="text-sm" style={{ color: C.textMuted }}>
               {productDuration}-minute appointment. Pick a time that works —
-              Jenna runs consults on Tuesdays and Thursdays.
+              Jenna runs consults on Tuesdays and Thursdays. All times shown
+              in Alberta Time (ABT).
             </p>
           </div>
         </div>
@@ -702,7 +703,7 @@ function DetailsStep({
           <div className="flex justify-between">
             <span style={{ color: C.textMuted }}>Time</span>
             <span className="font-medium" style={{ color: C.forest }}>
-              {formatTime(slot.time)}
+              {formatTime(slot.time)} ABT
             </span>
           </div>
           <div className="flex justify-between">
