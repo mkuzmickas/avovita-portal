@@ -451,6 +451,16 @@ async function sendLowStockAlerts(
 async function handleCheckoutComplete(session: Stripe.Checkout.Session) {
   const metadata = session.metadata as Record<string, string> | null;
 
+  // ─── CONSULT / OLIGOSCAN BRANCH ─────────────────────────────────
+  // Completely separate flow from tests: no cart, no profiles, no
+  // FloLabs. Just an order row with appointment_at/appointment_end_at
+  // set and a collection_mode tagging which product it is. Clients
+  // pick the exact slot upfront (see /api/consults/checkout).
+  if (metadata?.avovita_kind === "consult") {
+    await handleConsultCheckoutComplete(session);
+    return;
+  }
+
   // ─── VERSION ROUTING ────────────────────────────────────────────
   // v2 uses pending_orders pattern; v1 uses chunk reassembly (legacy).
   if (metadata?.version === "2" && metadata?.pending_order_id) {
@@ -1201,6 +1211,145 @@ async function handleCheckoutCompleteV2(
   console.log(
     `[stripe-webhook-v2] order ${orderId} created (${lineTypeSummary})`,
   );
+}
+
+// ─── Consult / OligoScan checkout handler ─────────────────────────────
+
+/**
+ * Finalises a consult or OligoScan booking after Stripe payment.
+ *
+ * Writes an orders row with order_type='consult', collection_mode set
+ * to the product slug (consult | consult_virtual | oligoscan), and
+ * the appointment window pinned. The existing /admin/clinic day grid
+ * renders it alongside test appointments without any code change.
+ *
+ * Side effects deliberately left for PR 3 (email + Zoom auto-create)
+ * and PR 7 (2-hour reminder). This function only owns the order row
+ * + slot-hold consumption, and is idempotent on re-delivery.
+ */
+async function handleConsultCheckoutComplete(session: Stripe.Checkout.Session) {
+  const metadata = session.metadata as Record<string, string> | null;
+  if (!metadata) throw new Error("Consult session missing metadata");
+
+  const productSlug = metadata.product_slug;
+  const appointmentAt = metadata.appointment_at;
+  const appointmentEndAt = metadata.appointment_end_at;
+  const holdId = metadata.hold_id;
+  const firstName = metadata.first_name ?? "";
+  const lastName = metadata.last_name ?? "";
+  const phone = metadata.phone ?? "";
+  const smsOptIn = metadata.sms_reminders_opted_in === "true";
+
+  const clientEmail =
+    session.customer_details?.email?.toLowerCase().trim() ??
+    session.customer_email?.toLowerCase().trim() ??
+    "";
+
+  if (
+    !clientEmail ||
+    !productSlug ||
+    !appointmentAt ||
+    !appointmentEndAt
+  ) {
+    throw new Error("Consult session metadata incomplete");
+  }
+
+  const supabase = createServiceRoleClient();
+
+  // Idempotency — if a prior delivery already wrote this order, bail.
+  const { data: existing } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("stripe_session_id", session.id)
+    .maybeSingle();
+  if (existing) return;
+
+  const guest = await createOrFindGuestAccount(clientEmail, {
+    phone: phone || null,
+  });
+
+  // Upsert a patient_profile keyed on (account_id, is_primary) so a
+  // repeat consult client doesn't get a duplicate profile row. For
+  // consults we only need name + phone — DOB / sex / address stay
+  // NULL (migration 030 relaxed DOB+sex; address columns are already
+  // nullable).
+  const { data: existingProfile } = await supabase
+    .from("patient_profiles")
+    .select("id")
+    .eq("account_id", guest.accountId)
+    .eq("is_primary", true)
+    .maybeSingle();
+
+  let profileId = (existingProfile as { id: string } | null)?.id ?? null;
+  if (!profileId) {
+    const { data: insertedProfile, error: profErr } = await supabase
+      .from("patient_profiles")
+      .insert({
+        account_id: guest.accountId,
+        first_name: firstName || null,
+        last_name: lastName || null,
+        phone: phone || null,
+        is_primary: true,
+        relationship: "account_holder",
+      })
+      .select("id")
+      .single();
+    if (profErr) {
+      console.error("[consult-webhook] profile insert failed", profErr);
+    } else if (insertedProfile) {
+      profileId = (insertedProfile as { id: string }).id;
+    }
+  } else if (firstName || lastName || phone) {
+    await supabase
+      .from("patient_profiles")
+      .update({
+        first_name: firstName || undefined,
+        last_name: lastName || undefined,
+        phone: phone || undefined,
+      })
+      .eq("id", profileId);
+  }
+
+  const amountTotalCents = session.amount_total ?? 0;
+  const taxCents = session.total_details?.amount_tax ?? 0;
+  const subtotalCents = amountTotalCents - taxCents;
+
+  const { error: orderErr } = await supabase.from("orders").insert({
+    account_id: guest.accountId,
+    stripe_session_id: session.id,
+    stripe_payment_intent_id:
+      typeof session.payment_intent === "string"
+        ? session.payment_intent
+        : (session.payment_intent?.id ?? null),
+    status: "complete",
+    order_type: "consult",
+    collection_mode: productSlug,
+    appointment_at: appointmentAt,
+    appointment_end_at: appointmentEndAt,
+    subtotal_cad: subtotalCents / 100,
+    tax_cad: taxCents / 100,
+    total_cad: amountTotalCents / 100,
+    sms_reminders_opted_in: smsOptIn,
+  });
+
+  if (orderErr) {
+    throw new Error(`consult order insert failed: ${orderErr.message}`);
+  }
+
+  // Consume the hold so /api/consults/availability stops treating its
+  // window as reserved. We still set consumed_at (vs. deleting) so
+  // the row remains as a paper trail for debugging.
+  if (holdId) {
+    await supabase
+      .from("consult_slot_holds")
+      .update({ consumed_at: new Date().toISOString() })
+      .eq("id", holdId);
+  }
+
+  // PR 3 hooks here: Zoom meeting creation + client confirmation
+  // email + Jenna notification. Keeping this function focused on the
+  // data-layer work so the PR-1 smoke test can exercise the order
+  // materialisation independently.
 }
 
 // ─── Invoice payment handlers (Phase 2) ───────────────────────────────

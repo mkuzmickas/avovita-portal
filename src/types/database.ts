@@ -243,6 +243,16 @@ export interface Order {
   supplement_shipping_fee_cad: number;
   /** Shipping address (JSONB) when supplement_fulfillment = 'shipping'. */
   supplement_shipping_address: import("./supplements").SupplementShippingAddress | null;
+  /** Zoom meeting id for virtual consults — NULL for everything else. */
+  zoom_meeting_id: string | null;
+  /** Client-facing Zoom join URL. NULL for in-person products. */
+  zoom_join_url: string | null;
+  /** Host start URL for Zoom. Admin-only — never send to clients. */
+  zoom_start_url: string | null;
+  /** When the 2-hour-before reminder went out. NULL = not sent yet. */
+  reminder_sent_at: string | null;
+  /** Client agreed to SMS reminders — default true, set false if they opt out. */
+  sms_reminders_opted_in: boolean;
   created_at: string;
   updated_at: string;
 }
