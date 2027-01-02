@@ -11,6 +11,9 @@ import {
   Users,
   ClipboardList,
   FileText,
+  Video,
+  MapPin,
+  Calendar as CalendarIcon,
 } from "lucide-react";
 import type { PatientProfile, OrderStatus } from "@/types/database";
 
@@ -22,6 +25,9 @@ type OrderRow = {
   total_cad: number | null;
   created_at: string;
   appointment_at: string | null;
+  appointment_end_at: string | null;
+  collection_mode: string | null;
+  zoom_join_url: string | null;
   order_lines: Array<{
     id: string;
     quantity: number;
@@ -61,7 +67,8 @@ export default async function PortalDashboard() {
       .from("orders")
       .select(
         `
-        id, status, total_cad, created_at, appointment_at,
+        id, status, total_cad, created_at, appointment_at, appointment_end_at,
+        collection_mode, zoom_join_url,
         order_lines(
           id, quantity,
           test:tests(name),
@@ -121,6 +128,26 @@ export default async function PortalDashboard() {
   const firstName = primaryProfile?.first_name ?? "";
   const recentOrders = orders.slice(0, 5);
 
+  // Upcoming consult / OligoScan bookings — show at the top of the
+  // dashboard so clients can find their Zoom link or the address
+  // without hunting through the order history. Chronological, most
+  // imminent first. Filtered to future + not-cancelled; the rest of
+  // the portal already renders past orders in the usual list.
+  const CONSULT_MODES = ["consult", "consult_virtual", "oligoscan"];
+  const nowMs = Date.now();
+  const upcomingConsults = orders
+    .filter(
+      (o) =>
+        o.collection_mode &&
+        CONSULT_MODES.includes(o.collection_mode) &&
+        o.appointment_at &&
+        new Date(o.appointment_at).getTime() >= nowMs &&
+        o.status !== "cancelled",
+    )
+    .sort((a, b) =>
+      (a.appointment_at ?? "").localeCompare(b.appointment_at ?? ""),
+    );
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
       {/* Welcome header — variant for new users with no profiles */}
@@ -167,6 +194,15 @@ export default async function PortalDashboard() {
             Browse Tests
             <ArrowRight className="w-4 h-4" />
           </Link>
+        </div>
+      )}
+
+      {/* Upcoming consult / OligoScan — surfaces Zoom link or address */}
+      {upcomingConsults.length > 0 && (
+        <div className="mb-6 space-y-3">
+          {upcomingConsults.slice(0, 3).map((o) => (
+            <UpcomingConsultCard key={o.id} order={o} />
+          ))}
         </div>
       )}
 
@@ -399,6 +435,108 @@ export default async function PortalDashboard() {
         Browse More Tests
         <ArrowRight className="w-4 h-4" />
       </Link>
+    </div>
+  );
+}
+
+function UpcomingConsultCard({ order }: { order: OrderRow }) {
+  const mode = order.collection_mode ?? "";
+  const isVirtual = mode === "consult_virtual";
+  const isOligoScan = mode === "oligoscan";
+  const productName = isOligoScan
+    ? "OligoScan + Consult"
+    : isVirtual
+      ? "Virtual Consult"
+      : "In-Person Consult";
+  const when = order.appointment_at
+    ? new Date(order.appointment_at).toLocaleString("en-CA", {
+        timeZone: "America/Edmonton",
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "";
+
+  return (
+    <div
+      className="rounded-xl border p-5 flex flex-col sm:flex-row sm:items-center gap-4"
+      style={{
+        backgroundColor: "#FFFFFF",
+        borderColor: "#C6A04B",
+        boxShadow: "0 0 0 1px #C6A04B",
+      }}
+    >
+      <div
+        className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border"
+        style={{ backgroundColor: "#F7F6F0", borderColor: "#C6A04B" }}
+      >
+        {isVirtual ? (
+          <Video className="w-6 h-6" style={{ color: "#C6A04B" }} />
+        ) : (
+          <CalendarIcon className="w-6 h-6" style={{ color: "#C6A04B" }} />
+        )}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p
+          className="text-[10px] uppercase tracking-widest font-bold"
+          style={{ color: "#C6A04B", letterSpacing: "0.12em" }}
+        >
+          Upcoming · {productName}
+        </p>
+        <p
+          className="font-heading text-lg sm:text-xl font-semibold mt-0.5"
+          style={{
+            color: "#092819",
+            fontFamily: '"Cormorant Garamond", Georgia, serif',
+          }}
+        >
+          {when} <span style={{ fontSize: "0.7em", color: "#154D31" }}>ABT</span>
+        </p>
+        {isVirtual ? (
+          order.zoom_join_url ? (
+            <p className="text-xs mt-1" style={{ color: "#154D31" }}>
+              Join a few minutes before — no Zoom account needed.
+            </p>
+          ) : (
+            <p className="text-xs mt-1" style={{ color: "#154D31" }}>
+              Jenna will email your Zoom link before the appointment.
+            </p>
+          )
+        ) : (
+          <p className="text-xs mt-1 flex items-center gap-1" style={{ color: "#154D31" }}>
+            <MapPin className="w-3 h-3" />
+            204 Cougartown Close SW, Calgary AB T3H 0B2
+          </p>
+        )}
+      </div>
+      <div className="flex sm:flex-col gap-2 shrink-0">
+        {isVirtual && order.zoom_join_url && (
+          <a
+            href={order.zoom_join_url}
+            target="_blank"
+            rel="noreferrer"
+            className="mf-btn-primary px-5 shrink-0"
+            style={{ display: "inline-flex" }}
+          >
+            <Video className="w-4 h-4" />
+            Join Zoom
+          </a>
+        )}
+        {!isVirtual && (
+          <a
+            href="https://www.google.com/maps/search/?api=1&query=204+Cougartown+Close+SW+Calgary+AB+T3H+0B2"
+            target="_blank"
+            rel="noreferrer"
+            className="mf-btn-primary px-5 shrink-0"
+            style={{ display: "inline-flex" }}
+          >
+            <MapPin className="w-4 h-4" />
+            Directions
+          </a>
+        )}
+      </div>
     </div>
   );
 }
